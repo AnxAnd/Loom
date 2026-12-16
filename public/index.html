@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Loom</title>
+  <link rel="stylesheet" href="/vendor/github-dark.min.css" />
+  <link rel="stylesheet" href="/style.css" />
+  <script defer src="/vendor/highlight.min.js"></script>
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Left Sidebar (Chats + Clean Footer Actions) -->
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-header">
+        <div class="brand">
+          <span class="brand-dot"></span>
+          <span>Loom</span>
+        </div>
+        <button id="new-chat-btn" class="btn-primary btn-sm" title="Start a fresh chat">+ New Chat</button>
+      </div>
+
+      <div class="sidebar-section-row">
+        <span class="sidebar-section-label">Projects &amp; Chats</span>
+        <button id="new-folder-btn" class="btn-ghost btn-xs" title="Create a new project folder">+ Folder</button>
+      </div>
+      <div id="chat-list" class="chat-list"></div>
+
+      <div class="sidebar-footer">
+        <button id="open-workspace-btn" class="nav-btn">
+          <span>Workspace Files</span>
+          <span id="badge-workspace" class="badge">Work</span>
+        </button>
+        <button id="open-models-nav-btn" class="nav-btn">
+          <span>Models &amp; Hub</span>
+          <span id="badge-models" class="badge">0</span>
+        </button>
+        <button id="open-settings-btn" class="nav-btn">
+          <span>Settings</span>
+          <span id="badge-settings-meta" class="badge">MCP · Skills</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Chat Canvas -->
+    <main class="main-pane">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="toggle-sidebar-btn" class="icon-btn" title="Toggle sidebar">☰</button>
+          <div class="model-switcher">
+            <select id="model-select" class="model-select" title="Switch active local model preset"></select>
+            <button id="open-models-btn" class="btn-ghost btn-xs" title="Search Hugging Face, download, or remove models">Models &amp; HF</button>
+          </div>
+          <div id="llama-status-pill" class="status-pill offline">
+            <span class="status-dot"></span>
+            <span id="llama-status-text">Checking...</span>
+          </div>
+          <button id="llama-start-btn" class="btn-ghost btn-xs" hidden>Start Server</button>
+        </div>
+
+        <div class="topbar-right">
+          <button id="folder-context-pill" class="btn-ghost btn-xs" hidden title="View or update this project folder's memory"></button>
+          <span id="chat-context-meta" class="hint" title="Approximate messages &amp; context size in active chat"></span>
+          <button id="compact-undo-btn" class="btn-ghost btn-xs" hidden title="Restore messages from before the last compaction">Undo Compact</button>
+          <button id="compact-chat-btn" class="btn-ghost btn-sm" title="Summarise older chat history to free up context (/compact)">Compact</button>
+          <button id="toggle-right-panel-btn" class="btn-ghost btn-sm" title="Toggle Artifacts &amp; Files drawer">
+            <span>Panel</span>
+            <span id="artifact-badge" class="badge" hidden>0</span>
+          </button>
+        </div>
+      </header>
+
+      <section id="messages-container" class="messages-container">
+        <div id="welcome-screen" class="welcome-screen">
+          <div id="welcome-model-badge" class="welcome-badge">Local ROCm · Swift 1.5</div>
+          <h1>What shall we build locally?</h1>
+          <p>Chat privately on your GPU, inspect and edit workspace files, create live Artifacts, and manage local GGUF models from Hugging Face.</p>
+          <div class="starter-grid">
+            <button class="starter-card" data-prompt="Create an interactive HTML artifact of a Pomodoro timer with sound alerts and clean dark styling.">
+              <strong>Interactive Artifact</strong>
+              <span>Build a live HTML/CSS/JS Pomodoro timer</span>
+            </button>
+            <button class="starter-card" data-prompt="List the files in my workspace and summarise what projects are here.">
+              <strong>Explore Workspace</strong>
+              <span>Inspect files in your workspace</span>
+            </button>
+            <button class="starter-card" data-prompt="Create a small Python script hello_local.py in my workspace that prints system info, then run it to verify.">
+              <strong>Create &amp; Run Code</strong>
+              <span>Write and execute a local script</span>
+            </button>
+            <button class="starter-card" data-prompt="Create a clean SVG architecture diagram artifact showing how llama-server, model-configs.ini, MCP servers, and Skills work together.">
+              <strong>Diagram Artifact</strong>
+              <span>Visualise this local AI stack in SVG</span>
+            </button>
+          </div>
+        </div>
+        <div id="messages" class="messages"></div>
+      </section>
+
+      <!-- Gemini / Claude Style Composer -->
+      <footer class="composer-wrap">
+        <div id="slash-menu" class="slash-menu" hidden></div>
+
+        <div id="composer-controls-menu" class="controls-popover" hidden>
+          <div class="popover-section">
+            <div class="popover-title">Reasoning &amp; Capabilities</div>
+            <label class="popover-row">
+              <span>Thinking Level</span>
+              <select id="thinking-level-select" class="model-select">
+                <option value="off">Off</option>
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+                <option value="xhigh">XHigh</option>
+              </select>
+            </label>
+            <label class="popover-row checkbox-between">
+              <span>Code &amp; Workspace Tools</span>
+              <input type="checkbox" id="toggle-workspace-tools" checked />
+            </label>
+            <label class="popover-row checkbox-between">
+              <span>Live Artifacts</span>
+              <input type="checkbox" id="toggle-artifacts" checked />
+            </label>
+          </div>
+          <div class="popover-footer">
+            <button type="button" id="popover-open-mcp-btn" class="btn-ghost btn-xs">MCP Servers</button>
+            <button type="button" id="popover-open-skills-btn" class="btn-ghost btn-xs">Browse Skills</button>
+            <button type="button" id="popover-open-general-btn" class="btn-ghost btn-xs">Sampler Settings</button>
+          </div>
+        </div>
+
+        <div id="active-skills-bar" class="active-skills-bar" hidden></div>
+        <div id="image-preview-bar" class="image-preview-bar" hidden></div>
+
+        <div class="composer-card">
+          <textarea
+            id="prompt-input"
+            rows="1"
+            placeholder="Message local AI... (Enter to send, Shift+Enter for new line, / for skills)"
+          ></textarea>
+          <div class="composer-toolbar">
+            <div class="composer-tools-left">
+              <label class="composer-pill-btn" title="Attach image (Vision)">
+                <span>＋ Attach</span>
+                <input type="file" id="image-input" accept="image/*" multiple hidden />
+              </label>
+              <button type="button" id="controls-menu-btn" class="composer-pill-btn" title="Tools, Thinking &amp; Artifacts">
+                <span id="controls-summary-text">Tools · Thinking</span>
+              </button>
+              <button type="button" id="composer-skills-btn" class="composer-pill-btn" title="Manage or activate Skills">
+                <span id="composer-skills-label">Skills</span>
+              </button>
+            </div>
+            <div class="composer-tools-right">
+              <button id="send-btn" class="btn-primary btn-sm">Send</button>
+              <button id="stop-btn" class="btn-danger btn-sm" hidden>Stop</button>
+            </div>
+          </div>
+        </div>
+      </footer>
+    </main>
+
+    <!-- Contextual Split Drawer (Artifacts & Workspace Files ONLY) -->
+    <aside id="right-panel" class="right-panel hidden">
+      <div class="panel-header">
+        <div class="panel-tabs">
+          <button class="panel-tab active" data-tab="artifact">Artifacts</button>
+          <button class="panel-tab" data-tab="workspace">Workspace Files</button>
+        </div>
+        <button id="close-panel-btn" class="icon-btn" title="Close panel">✕</button>
+      </div>
+
+      <!-- Artifact Tab -->
+      <div id="tab-artifact" class="panel-body active">
+        <div class="artifact-header-bar">
+          <div class="row-gap">
+            <button id="artifact-grid-btn" class="btn-ghost btn-xs active">All Artifacts</button>
+            <button id="artifact-detail-btn" class="btn-ghost btn-xs" hidden>Focused View</button>
+          </div>
+          <span id="artifact-count-label" class="hint">0 items</span>
+        </div>
+
+        <div id="artifact-empty" class="empty-state">
+          Artifacts appear here automatically when the AI creates HTML apps, SVGs, diagrams, or code deliverables.
+        </div>
+
+        <div id="artifact-gallery" class="artifact-gallery" hidden></div>
+
+        <div id="artifact-view" class="artifact-view" hidden>
+          <div class="artifact-toolbar">
+            <div class="artifact-meta">
+              <button id="artifact-back-btn" class="btn-ghost btn-xs" title="Back to all artifacts">← All</button>
+              <strong id="artifact-title">Artifact</strong>
+              <span id="artifact-type-badge" class="badge">html</span>
+            </div>
+            <div class="artifact-actions">
+              <button class="btn-ghost btn-xs active" data-art-mode="preview">Preview</button>
+              <button class="btn-ghost btn-xs" data-art-mode="code">Code</button>
+              <button id="artifact-copy-btn" class="btn-ghost btn-xs">Copy</button>
+              <button id="artifact-save-btn" class="btn-primary btn-xs">Save to Work</button>
+            </div>
+          </div>
+          <div id="artifact-list-strip" class="artifact-list-strip"></div>
+          <iframe id="artifact-iframe" class="artifact-iframe" sandbox="allow-scripts allow-modals"></iframe>
+          <div id="artifact-markdown" class="artifact-markdown markdown-body" hidden></div>
+          <pre id="artifact-code" class="artifact-code" hidden><code></code></pre>
+        </div>
+      </div>
+
+      <!-- Workspace Files Tab -->
+      <div id="tab-workspace" class="panel-body">
+        <div class="panel-subheader">
+          <span id="workspace-root-label" class="mono-dim">/home/james/Work</span>
+          <button id="refresh-files-btn" class="btn-ghost btn-xs">Refresh</button>
+        </div>
+        <div id="workspace-tree" class="workspace-tree"></div>
+        <pre id="workspace-file-preview" class="workspace-file-preview" hidden></pre>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Unified Settings & Models Modal (Claude / Gemini Style) -->
+  <div id="settings-modal" class="modal-backdrop" hidden>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
+      <aside class="modal-nav">
+        <div class="modal-nav-title">Settings</div>
+        <button type="button" class="modal-nav-btn active" data-settings-tab="models">Models &amp; Hub</button>
+        <button type="button" class="modal-nav-btn" data-settings-tab="general">General &amp; Sampler</button>
+        <button type="button" class="modal-nav-btn" data-settings-tab="mcp">
+          <span>MCP Servers</span>
+          <span id="badge-mcp" class="badge">0</span>
+        </button>
+        <button type="button" class="modal-nav-btn" data-settings-tab="skills">
+          <span>Skills</span>
+          <span id="badge-skills" class="badge">0</span>
+        </button>
+      </aside>
+
+      <div class="modal-main">
+        <div class="modal-header">
+          <h2 id="settings-modal-title">Models &amp; Hugging Face Hub</h2>
+          <button type="button" id="close-settings-btn" class="icon-btn" title="Close settings">✕</button>
+        </div>
+
+        <div class="modal-body">
+          <!-- Section: Models & Hugging Face -->
+          <section id="settings-tab-models" class="settings-section active">
+            <div id="hw-summary-bar" class="hw-bar">
+              <span>Detecting GPU, RAM, and disk space...</span>
+            </div>
+
+            <div id="downloads-section" class="sub-block" hidden>
+              <div class="panel-subheader">
+                <h3>Active Downloads</h3>
+              </div>
+              <div id="downloads-list" class="stack-list"></div>
+            </div>
+
+            <div class="sub-block">
+              <div class="panel-subheader">
+                <h3>Installed Local Models</h3>
+                <button type="button" id="refresh-local-models-btn" class="btn-ghost btn-xs">Refresh</button>
+              </div>
+              <div id="local-models-list" class="stack-list"></div>
+            </div>
+
+            <div class="sub-block">
+              <div class="panel-subheader">
+                <h3>Find &amp; Install from Hugging Face</h3>
+                <span class="hint">Searches GGUF models &amp; computes optimal local presets</span>
+              </div>
+              <form id="hf-search-form" class="hf-search-row">
+                <input
+                  type="search"
+                  id="hf-search-input"
+                  class="search-input"
+                  placeholder="Search Hugging Face (e.g. Swift-1.5, Qwen3.8, Gemma 4, or owner/repo)..."
+                />
+                <button type="submit" id="hf-search-btn" class="btn-primary btn-sm">Search</button>
+              </form>
+              <div class="hf-quick-chips">
+                <button type="button" class="chip-btn" data-hf-q="Qwen3.8">Qwen3.8</button>
+                <button type="button" class="chip-btn" data-hf-q="Qwen3.6">Qwen3.6</button>
+                <button type="button" class="chip-btn" data-hf-q="Gemma-4">Gemma 4</button>
+                <button type="button" class="chip-btn" data-hf-q="Granite-4">Granite 4</button>
+                <button type="button" class="chip-btn" data-hf-q="DeepSeek">DeepSeek</button>
+              </div>
+              <div id="hf-status-msg" class="hint" hidden></div>
+              <div id="hf-results-list" class="stack-list"></div>
+
+              <div id="hf-repo-detail" class="card-form" hidden>
+                <div class="panel-subheader">
+                  <div>
+                    <strong id="hf-repo-title">Repository</strong>
+                    <div id="hf-repo-meta" class="hint"></div>
+                  </div>
+                  <button type="button" id="hf-repo-close-btn" class="btn-ghost btn-xs">Back to results</button>
+                </div>
+
+                <div id="hf-optimisation-banner" class="optimise-banner" hidden></div>
+
+                <div class="row-gap">
+                  <label class="checkbox-row">
+                    <input type="checkbox" id="hf-opt-default" checked />
+                    <span>Auto-optimise presets &amp; set as default startup model</span>
+                  </label>
+                  <label id="hf-mmproj-wrap" class="checkbox-row" hidden>
+                    <input type="checkbox" id="hf-opt-mmproj" checked />
+                    <span id="hf-mmproj-label">Include vision projector (mmproj)</span>
+                  </label>
+                </div>
+
+                <div id="hf-files-list" class="stack-list"></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Section: General & Sampler -->
+          <section id="settings-tab-general" class="settings-section">
+            <form id="settings-form" class="card-form">
+              <label>Workspace Folder
+                <input type="text" id="set-workspace" />
+              </label>
+              <label>llama-server URL
+                <input type="text" id="set-llama-url" />
+              </label>
+              <label>System Prompt
+                <textarea id="set-system-prompt" rows="4"></textarea>
+              </label>
+              <div class="grid-2">
+                <label>Temperature
+                  <input type="number" step="0.05" min="0" max="2" id="set-temp" />
+                </label>
+                <label>Max Tokens (-1 = Unlimited)
+                  <input type="number" step="1" min="-1" max="131072" id="set-max-tokens" />
+                </label>
+                <label>Top P
+                  <input type="number" step="0.01" min="0" max="1" id="set-top-p" />
+                </label>
+                <label>Top K
+                  <input type="number" step="1" min="0" max="200" id="set-top-k" />
+                </label>
+                <label>Min P
+                  <input type="number" step="0.01" min="0" max="1" id="set-min-p" />
+                </label>
+                <label>Thinking Level
+                  <select id="set-reasoning-effort">
+                    <option value="off">Off (0 tokens)</option>
+                    <option value="low">Low (512 tokens)</option>
+                    <option value="medium">Medium (2048 tokens)</option>
+                    <option value="high">High (6144 tokens)</option>
+                    <option value="xhigh">XHigh (Unrestricted)</option>
+                  </select>
+                </label>
+              </div>
+              <label class="checkbox-row">
+                <input type="checkbox" id="set-shell-tool" />
+                <span>Allow <code>run_command</code> shell tool in workspace</span>
+              </label>
+              <div class="row-gap">
+                <button type="submit" class="btn-primary btn-sm">Save Settings</button>
+                <button type="button" id="reset-sampler-btn" class="btn-ghost btn-sm">Swift 1.5 Recommended Defaults</button>
+                <span id="settings-saved-msg" class="badge ok" hidden>Saved</span>
+              </div>
+            </form>
+          </section>
+
+          <!-- Section: MCP Servers -->
+          <section id="settings-tab-mcp" class="settings-section">
+            <div class="panel-subheader">
+              <span class="hint">Connect local stdio or HTTP MCP tool servers</span>
+              <div class="row-gap">
+                <button type="button" id="mcp-reconnect-all-btn" class="btn-ghost btn-xs" hidden>Reconnect Failed</button>
+                <button type="button" id="mcp-mode-ui-btn" class="btn-ghost btn-xs active">Cards</button>
+                <button type="button" id="mcp-mode-json-btn" class="btn-ghost btn-xs">Raw JSON</button>
+              </div>
+            </div>
+
+            <div id="mcp-cards-view" class="sub-block">
+              <div id="mcp-list" class="stack-list"></div>
+              <form id="mcp-add-form" class="card-form">
+                <h4>Add MCP Server</h4>
+                <input type="text" id="mcp-name" placeholder="Name (e.g. filesystem, fetch, github)" required />
+                <input type="text" id="mcp-desc" placeholder="Description (what this server lets the AI do)" />
+                <input type="text" id="mcp-command" placeholder="Command (e.g. npx, uvx, node) or leave blank for URL" />
+                <input type="text" id="mcp-args" placeholder="Args space-separated (e.g. -y @modelcontextprotocol/server-fetch)" />
+                <input type="text" id="mcp-url" placeholder="Optional HTTP/SSE URL (e.g. http://127.0.0.1:3000/mcp)" />
+                <textarea id="mcp-env" rows="2" placeholder='Optional Env JSON (e.g. {"API_KEY":"..."})'></textarea>
+                <button type="submit" class="btn-primary btn-sm">Save &amp; Connect</button>
+              </form>
+            </div>
+
+            <div id="mcp-json-view" class="sub-block" hidden>
+              <p class="hint">Edit standard <code>mcpServers</code> JSON directly:</p>
+              <textarea id="mcp-raw-json" class="code-textarea" rows="16"></textarea>
+              <div class="row-gap">
+                <button type="button" id="mcp-save-raw-btn" class="btn-primary btn-sm">Apply JSON Config</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Section: Skills -->
+          <section id="settings-tab-skills" class="settings-section">
+            <div class="panel-subheader">
+              <span class="hint">Enable skills for chat or type <code>/skill-name</code> in the composer</span>
+              <button type="button" id="skill-new-btn" class="btn-primary btn-xs">+ New Skill</button>
+            </div>
+            <input type="search" id="skill-search-input" class="search-input" placeholder="Search skills (e.g. tdd, grill-me, frontend-design)..." />
+            <div id="skill-filter-bar" class="skill-filter-bar">
+              <button type="button" class="btn-ghost btn-xs active" data-skill-source="all">All</button>
+              <button type="button" class="btn-ghost btn-xs" data-skill-source="mattpocock">Matt Pocock</button>
+              <button type="button" class="btn-ghost btn-xs" data-skill-source="anthropic">Anthropic</button>
+              <button type="button" class="btn-ghost btn-xs" data-skill-source="claude-code">Claude Code</button>
+              <button type="button" class="btn-ghost btn-xs" data-skill-source="loom">Starter</button>
+              <button type="button" class="btn-ghost btn-xs" data-skill-source="custom">Custom</button>
+            </div>
+
+            <form id="skill-editor-form" class="card-form" hidden>
+              <h4 id="skill-editor-heading">Create / Edit Skill</h4>
+              <input type="text" id="skill-id" placeholder="Skill slug (e.g. python-tester)" required />
+              <input type="text" id="skill-name" placeholder="Display name" required />
+              <input type="text" id="skill-desc" placeholder="Short description" />
+              <textarea id="skill-body" rows="8" placeholder="Markdown instructions for the model..."></textarea>
+              <div class="row-gap">
+                <button type="submit" class="btn-primary btn-sm">Save Skill</button>
+                <button type="button" id="skill-cancel-btn" class="btn-ghost btn-sm">Cancel</button>
+              </div>
+            </form>
+
+            <div id="skills-list" class="stack-list"></div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Project Folder Memory Modal -->
+  <div id="folder-memory-modal" class="modal-backdrop" hidden>
+    <div class="folder-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="folder-memory-title">
+      <div class="modal-content-header">
+        <div>
+          <h3 id="folder-memory-title">Project Folder Memory</h3>
+          <div id="folder-memory-meta" class="hint"></div>
+        </div>
+        <button type="button" id="close-folder-memory-btn" class="icon-btn" title="Close">✕</button>
+      </div>
+      <div class="folder-modal-body">
+        <p class="hint">
+          Loom automatically injects this Project Memory into every chat in this folder, and exposes sibling-chat search &amp; read tools so the AI can pull details from other chats in the same project.
+        </p>
+        <textarea
+          id="folder-memory-text"
+          class="code-textarea"
+          rows="14"
+          placeholder="No project memory yet. Click 'Summarise Folder Chats' to generate a summary from all chats in this folder, or type notes manually..."
+        ></textarea>
+        <div class="folder-modal-actions">
+          <div class="row-gap">
+            <button type="button" id="folder-summarise-btn" class="btn-primary btn-sm">Summarise Folder Chats</button>
+            <button type="button" id="folder-memory-save-btn" class="btn-ghost btn-sm">Save Memory</button>
+          </div>
+          <button type="button" id="folder-memory-clear-btn" class="btn-danger-outline btn-xs">Clear</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

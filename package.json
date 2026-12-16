@@ -1,0 +1,16 @@
+{
+  "name": "loom",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Loom local AI studio UI for llama-server with Artifacts, local file tools, MCP servers, and Skills.",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "@highlightjs/cdn-assets": "^11.12.0",
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "highlight.js": "^11.11.1",
+    "marked": "^15.0.0"
+  }
+}
