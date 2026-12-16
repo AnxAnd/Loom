@@ -756,56 +756,102 @@ async function inspectHfRepo(repoId) {
     const filesList = el('hf-files-list');
     filesList.innerHTML = '';
     if (repo.files.length === 0) {
-      filesList.innerHTML = '<div class="empty-state">No single-file GGUF quants found in this repository.</div>';
+      filesList.innerHTML = '<div class="empty-state">No GGUF quants found in this repository.</div>';
       return;
     }
 
+    // Group quants by bit-width (like Hugging Face's GGUF bit buckets)
+    const groupsMap = new Map();
     for (const f of repo.files) {
-      const card = document.createElement('div');
-      card.className = `item-card ${f.isRecommended ? 'recommended' : ''}`;
-      const fitBadgeClass = f.fit.tier === 'optimal' ? 'ok' : f.fit.tier === 'too_large' ? 'err' : 'warn';
+      const bits = Number(f.bits ?? 99);
+      const label = f.bitLabel || (bits < 99 ? `${bits}-bit` : 'Other');
+      if (!groupsMap.has(bits)) {
+        groupsMap.set(bits, { bits, label, files: [] });
+      }
+      groupsMap.get(bits).files.push(f);
+    }
 
-      card.innerHTML = `
-        <div class="item-card-top">
-          <div class="row-gap">
-            <strong>${escapeHtml(f.filename)}</strong>
-            <span class="badge">${escapeHtml(f.quant)}</span>
-            <span class="badge">${formatBytes(f.sizeBytes)}</span>
-            ${f.hasMtp ? '<span class="badge ok">MTP</span>' : ''}
-            ${f.isRecommended ? '<span class="badge ok">Best Fit</span>' : ''}
-            <span class="badge ${fitBadgeClass}">${escapeHtml(f.fit.label)}</span>
-          </div>
-          <button type="button" class="btn-primary btn-xs dl-file-btn" ${!f.fit.diskOk ? 'disabled' : ''}>Download &amp; Optimise</button>
+    const groups = Array.from(groupsMap.values()).sort((a, b) => a.bits - b.bits);
+    const expandAll = groups.length <= 3;
+
+    for (const grp of groups) {
+      grp.files.sort((a, b) => (a.sizeBytes || 0) - (b.sizeBytes || 0));
+      const hasRecommended = grp.files.some((f) => f.isRecommended);
+      const minSize = Math.min(...grp.files.map((f) => f.sizeBytes || 0));
+      const maxSize = Math.max(...grp.files.map((f) => f.sizeBytes || 0));
+      const sizeRange = minSize === maxSize
+        ? formatBytes(minSize)
+        : `${formatBytes(minSize)} – ${formatBytes(maxSize)}`;
+
+      const details = document.createElement('details');
+      details.className = `quant-group${hasRecommended ? ' has-recommended' : ''}`;
+      if (expandAll || hasRecommended) details.open = true;
+
+      const summary = document.createElement('summary');
+      summary.className = 'quant-group-header';
+      summary.innerHTML = `
+        <div class="row-gap">
+          <strong>${escapeHtml(grp.label)}</strong>
+          <span class="badge">${grp.files.length} ${grp.files.length === 1 ? 'quant' : 'quants'}</span>
+          <span class="mono-dim">${escapeHtml(sizeRange)}</span>
+          ${hasRecommended ? '<span class="badge ok">Includes Best Fit</span>' : ''}
         </div>
       `;
 
-      card.querySelector('.dl-file-btn').onclick = async () => {
-        const setAsDefault = el('hf-opt-default').checked;
-        const includeMmproj = Boolean(repo.bestMmproj && el('hf-opt-mmproj').checked);
-        try {
-          await api('/api/models/download', {
-            method: 'POST',
-            body: JSON.stringify({
-              repoId: repo.id,
-              rfilename: f.rfilename,
-              shardRfilenames: f.shardRfilenames || [f.rfilename],
-              sizeBytes: f.sizeBytes,
-              mmprojRfilename: includeMmproj ? repo.bestMmproj.rfilename : null,
-              mmprojSizeBytes: includeMmproj ? repo.bestMmproj.sizeBytes : 0,
-              setAsDefault,
-              autoOptimise: true,
-              targetCtx: el('hf-opt-ctx')?.value || 'auto',
-              allowSpill: Boolean(el('hf-opt-spill')?.checked),
-            }),
-          });
-          await refreshDownloads();
-          detail.hidden = true;
-          resultsList.hidden = false;
-        } catch (err) {
-          alert(`Download failed to start: ${err.message}`);
-        }
-      };
-      filesList.appendChild(card);
+      const groupBody = document.createElement('div');
+      groupBody.className = 'quant-group-body';
+
+      for (const f of grp.files) {
+        const card = document.createElement('div');
+        card.className = `item-card ${f.isRecommended ? 'recommended' : ''}`;
+        const fitBadgeClass = f.fit.tier === 'optimal' ? 'ok' : f.fit.tier === 'too_large' ? 'err' : 'warn';
+
+        card.innerHTML = `
+          <div class="item-card-top">
+            <div class="row-gap">
+              <strong>${escapeHtml(f.quant)}</strong>
+              <span class="badge">${formatBytes(f.sizeBytes)}</span>
+              ${f.shardCount > 1 ? `<span class="badge">${f.shardCount} shards</span>` : ''}
+              ${f.hasMtp ? '<span class="badge ok">MTP</span>' : ''}
+              ${f.isRecommended ? '<span class="badge ok">Best Fit</span>' : ''}
+              <span class="badge ${fitBadgeClass}">${escapeHtml(f.fit.label)}</span>
+            </div>
+            <button type="button" class="btn-primary btn-xs dl-file-btn" ${!f.fit.diskOk ? 'disabled' : ''}>Download &amp; Optimise</button>
+          </div>
+          <div class="item-card-sub">${escapeHtml(f.filename)}</div>
+        `;
+
+        card.querySelector('.dl-file-btn').onclick = async () => {
+          const setAsDefault = el('hf-opt-default').checked;
+          const includeMmproj = Boolean(repo.bestMmproj && el('hf-opt-mmproj').checked);
+          try {
+            await api('/api/models/download', {
+              method: 'POST',
+              body: JSON.stringify({
+                repoId: repo.id,
+                rfilename: f.rfilename,
+                shardRfilenames: f.shardRfilenames || [f.rfilename],
+                sizeBytes: f.sizeBytes,
+                mmprojRfilename: includeMmproj ? repo.bestMmproj.rfilename : null,
+                mmprojSizeBytes: includeMmproj ? repo.bestMmproj.sizeBytes : 0,
+                setAsDefault,
+                autoOptimise: true,
+                targetCtx: el('hf-opt-ctx')?.value || 'auto',
+                allowSpill: Boolean(el('hf-opt-spill')?.checked),
+              }),
+            });
+            await refreshDownloads();
+            detail.hidden = true;
+            resultsList.hidden = false;
+          } catch (err) {
+            alert(`Download failed to start: ${err.message}`);
+          }
+        };
+        groupBody.appendChild(card);
+      }
+
+      details.append(summary, groupBody);
+      filesList.appendChild(details);
     }
   } catch (err) {
     status.hidden = false;

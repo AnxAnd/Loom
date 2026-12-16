@@ -1493,6 +1493,51 @@ input:focus, textarea:focus, select:focus {
   font-size: 12px;
 }
 
+.quant-group {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-canvas);
+  overflow: hidden;
+}
+
+.quant-group.has-recommended {
+  border-color: var(--ink-secondary);
+}
+
+.quant-group-header {
+  padding: 8px 11px;
+  background: var(--bg-elev);
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  user-select: none;
+}
+
+.quant-group-header::-webkit-details-marker {
+  display: none;
+}
+
+.quant-group-header::after {
+  content: '▸';
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.quant-group[open] > .quant-group-header::after {
+  content: '▾';
+}
+
+.quant-group-body {
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-top: 1px solid var(--border-dim);
+}
+
 .settings-section { display: none; flex-direction: column; gap: 14px; }
 .settings-section.active { display: flex; }
 
