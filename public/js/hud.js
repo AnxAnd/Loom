@@ -110,10 +110,14 @@ export async function refreshLlamaStatus() {
     const select = el('model-select');
     const vramEl = el('hud-vram');
 
-    if (vramEl && state.hardware && state.hardware.vramTotalBytes > 0) {
-      const usedGiB = (state.hardware.vramUsedBytes / 1024 ** 3).toFixed(1);
-      const totalGiB = Number(state.hardware.vramTotalGiB).toFixed(1);
-      vramEl.textContent = `VRAM ${usedGiB}GB / ${totalGiB}GB`;
+    if (vramEl && state.hardware) {
+      if (state.hardware.vramTotalBytes > 0) {
+        const usedGiB = (state.hardware.vramUsedBytes / 1024 ** 3).toFixed(1);
+        const totalGiB = Number(state.hardware.vramTotalGiB).toFixed(1);
+        vramEl.textContent = `VRAM ${usedGiB}GB / ${totalGiB}GB`;
+      } else {
+        vramEl.textContent = `RAM ${Number(state.hardware.ramTotalGiB).toFixed(1)}GB`;
+      }
     }
 
     if (data.online) {

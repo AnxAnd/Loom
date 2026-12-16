@@ -26,7 +26,11 @@
 - **Optional (for document attachments):**
   - `pdftotext` (Poppler utils) for `.pdf` extraction
   - `python3` for `.docx` extraction
-- **Linux features:** Live VRAM telemetry reads `/sys/class/drm/card*/device/mem_info_vram_*`, and `llama-server` start/stop/restart controls invoke `systemctl --user llama-server.service`.
+- **Hardware Telemetry & GPU Detection:**
+  - **Linux (AMD ROCm / Intel):** Reads `/sys/class/drm/card*/device/mem_info_vram_*`.
+  - **NVIDIA (Linux & Windows):** Reads `nvidia-smi`.
+  - **Apple Silicon (macOS):** Uses unified memory working-set sizing.
+  - **Service Controls:** Start/stop/restart controls target `systemctl --user llama-server.service` on Linux.
 
 ---
 

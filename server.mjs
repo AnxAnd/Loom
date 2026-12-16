@@ -211,7 +211,9 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname === '/api/models/hf/repo' && req.method === 'GET') {
       const id = reqUrl.searchParams.get('id') || '';
-      return sendJson(res, 200, await inspectHfRepo(id));
+      const targetCtx = reqUrl.searchParams.get('ctx') || 'auto';
+      const allowSpill = reqUrl.searchParams.get('spill') === '1' || reqUrl.searchParams.get('spill') === 'true';
+      return sendJson(res, 200, await inspectHfRepo(id, { targetCtx, allowSpill }));
     }
 
     if (pathname === '/api/models/downloads' && req.method === 'GET') {

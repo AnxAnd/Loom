@@ -440,8 +440,11 @@ export async function refreshWorkspaceTree() {
 function renderHardwareBar(hw) {
   const bar = el('hw-summary-bar');
   if (!hw || !bar) return;
+  const gpuLabel = hw.vramDetected
+    ? `<strong>${escapeHtml(hw.gpuName)}</strong>: ${hw.vramTotalGiB} GiB VRAM`
+    : `<strong>${escapeHtml(hw.gpuName)}</strong> (no GPU VRAM detected)`;
   bar.innerHTML = `
-    <span><strong>${escapeHtml(hw.gpuName)}</strong>: ${hw.vramTotalGiB} GiB VRAM</span>
+    <span>${gpuLabel}</span>
     <span><strong>RAM</strong>: ${hw.ramTotalGiB} GiB (${hw.cpuCores} threads)</span>
     <span><strong>Disk Free</strong>: ${hw.diskFreeGiB} GiB</span>
   `;
@@ -561,7 +564,19 @@ function renderLocalModels(data) {
         </div>
         <div class="row-gap">
           ${!m.isOrphanMmproj && m.presets?.[0] && !m.isLoaded ? '<button type="button" class="btn-ghost btn-xs load-model-btn">Load</button>' : ''}
-          ${!m.isOrphanMmproj ? '<button type="button" class="btn-ghost btn-xs optimise-model-btn">Optimise &amp; Default</button>' : ''}
+          ${
+            !m.isOrphanMmproj
+              ? `<select class="hud-select mono local-ctx-select" title="Target context window (larger contexts enable --fit RAM spill)">
+                  <option value="auto">Ctx: Auto</option>
+                  <option value="32768">Ctx: 32k</option>
+                  <option value="49152">Ctx: 48k</option>
+                  <option value="65536">Ctx: 64k</option>
+                  <option value="98304">Ctx: 96k (Spill)</option>
+                  <option value="131072">Ctx: 128k (Spill)</option>
+                </select>
+                <button type="button" class="btn-ghost btn-xs optimise-model-btn">Optimise &amp; Default</button>`
+              : ''
+          }
           <button type="button" class="btn-danger-outline btn-xs delete-model-btn">Remove</button>
         </div>
       </div>
@@ -589,10 +604,13 @@ function renderLocalModels(data) {
     }
 
     const optBtn = card.querySelector('.optimise-model-btn');
+    const ctxSelect = card.querySelector('.local-ctx-select');
     if (optBtn) {
       optBtn.onclick = async () => {
         optBtn.disabled = true;
         optBtn.textContent = 'Optimising...';
+        const chosenCtx = ctxSelect?.value || 'auto';
+        const allowSpill = chosenCtx === '98304' || chosenCtx === '131072';
         try {
           const res = await api('/api/models/local/optimise', {
             method: 'POST',
@@ -603,6 +621,8 @@ function renderLocalModels(data) {
               mmprojBytes: m.mmproj?.[0]?.sizeBytes || 0,
               setAsDefault: true,
               restartServer: true,
+              targetCtx: chosenCtx,
+              allowSpill,
             }),
           });
           state.settings = await api('/api/settings');
@@ -701,7 +721,10 @@ async function inspectHfRepo(repoId) {
   status.textContent = `Inspecting ${repoId} files and hardware fit...`;
 
   try {
-    const repo = await api(`/api/models/hf/repo?id=${encodeURIComponent(repoId)}`);
+    const targetCtx = el('hf-opt-ctx')?.value || 'auto';
+    const allowSpill = Boolean(el('hf-opt-spill')?.checked);
+    const qs = `id=${encodeURIComponent(repoId)}&ctx=${encodeURIComponent(targetCtx)}&spill=${allowSpill ? '1' : '0'}`;
+    const repo = await api(`/api/models/hf/repo?${qs}`);
     state.inspectedRepo = repo;
     status.hidden = true;
     resultsList.hidden = true;
@@ -770,6 +793,8 @@ async function inspectHfRepo(repoId) {
               mmprojSizeBytes: includeMmproj ? repo.bestMmproj.sizeBytes : 0,
               setAsDefault,
               autoOptimise: true,
+              targetCtx: el('hf-opt-ctx')?.value || 'auto',
+              allowSpill: Boolean(el('hf-opt-spill')?.checked),
             }),
           });
           await refreshDownloads();
@@ -1032,6 +1057,12 @@ export function bindDrawerEvents() {
   el('hf-repo-close-btn').onclick = () => {
     el('hf-repo-detail').hidden = true;
     el('hf-results-list').hidden = false;
+  };
+  el('hf-opt-ctx').onchange = () => {
+    if (state.inspectedRepo?.id) inspectHfRepo(state.inspectedRepo.id);
+  };
+  el('hf-opt-spill').onchange = () => {
+    if (state.inspectedRepo?.id) inspectHfRepo(state.inspectedRepo.id);
   };
 
   // Folder memory modal

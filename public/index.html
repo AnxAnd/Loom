@@ -282,6 +282,25 @@
             </div>
             <div id="hf-optimisation-banner" class="optimise-banner" hidden></div>
             <div class="row-gap">
+              <label class="row-gap">
+                <span class="hint">Context:</span>
+                <select id="hf-opt-ctx" class="hud-select mono" title="Target context window for generated presets">
+                  <option value="auto">Auto (Fit Hardware)</option>
+                  <option value="16384">16k</option>
+                  <option value="32768">32k</option>
+                  <option value="49152">48k</option>
+                  <option value="65536">64k</option>
+                  <option value="98304">96k</option>
+                  <option value="131072">128k</option>
+                  <option value="262144">256k</option>
+                </select>
+              </label>
+              <label class="checkbox-row">
+                <input type="checkbox" id="hf-opt-spill" />
+                <span>Allow RAM spill (<code>--fit</code>) for larger context</span>
+              </label>
+            </div>
+            <div class="row-gap">
               <label class="checkbox-row">
                 <input type="checkbox" id="hf-opt-default" checked />
                 <span>Auto-optimise presets &amp; set as default startup model</span>
