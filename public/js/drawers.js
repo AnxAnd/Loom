@@ -788,6 +788,7 @@ async function inspectHfRepo(repoId) {
             body: JSON.stringify({
               repoId: repo.id,
               rfilename: f.rfilename,
+              shardRfilenames: f.shardRfilenames || [f.rfilename],
               sizeBytes: f.sizeBytes,
               mmprojRfilename: includeMmproj ? repo.bestMmproj.rfilename : null,
               mmprojSizeBytes: includeMmproj ? repo.bestMmproj.sizeBytes : 0,
