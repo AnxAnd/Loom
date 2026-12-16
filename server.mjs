@@ -21,12 +21,15 @@ import {
   applyOptimisedPreset,
   cancelDownload,
   deleteModelCompletely,
+  getHardwareInfo,
   inspectHfRepo,
   listDownloads,
   listLocalModels,
   searchHfModels,
   startModelDownload,
 } from './lib/models.mjs';
+import { ensureDagChat, isDagChat, resolveAncestorMessages } from './lib/dag.mjs';
+import { extractDocumentAttachment } from './lib/attachments.mjs';
 
 const execAsync = promisify(exec);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -89,14 +92,34 @@ async function listChats() {
     if (!file.endsWith('.json')) continue;
     try {
       const data = JSON.parse(await fs.readFile(path.join(CHATS_DIR, file), 'utf8'));
-      chats.push({
-        id: data.id,
-        title: data.title || 'New Chat',
-        updatedAt: data.updatedAt || 0,
-        model: data.model || '',
-        folderId: data.folderId || null,
-        isCompacted: Boolean(Array.isArray(data.messages) && data.messages.some((m) => m?.isCompactionSummary)),
-      });
+      if (isDagChat(data)) {
+        const nodeValues = Object.values(data.nodes || {});
+        const msgs = resolveAncestorMessages(data);
+        chats.push({
+          id: data.id,
+          title: data.title || 'New Canvas',
+          updatedAt: data.updatedAt || 0,
+          model: data.model || '',
+          folderId: data.folderId || null,
+          isCompacted: nodeValues.some((n) => Boolean(n?.data?.isCompactionSummary)),
+          nodeCount: nodeValues.length,
+          messageCount: msgs.length,
+          format: 'dag',
+        });
+      } else {
+        const msgs = Array.isArray(data.messages) ? data.messages : [];
+        chats.push({
+          id: data.id,
+          title: data.title || 'New Chat',
+          updatedAt: data.updatedAt || 0,
+          model: data.model || '',
+          folderId: data.folderId || null,
+          isCompacted: Boolean(msgs.some((m) => m?.isCompactionSummary)),
+          nodeCount: msgs.length,
+          messageCount: msgs.length,
+          format: 'linear',
+        });
+      }
     } catch {
       // Skip malformed chat file
     }
@@ -132,8 +155,11 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname === '/api/llama/status' && req.method === 'GET') {
       const settings = await readSettings();
-      const status = await getLlamaStatus(settings.llamaServerUrl);
-      return sendJson(res, 200, status);
+      const [status, hardware] = await Promise.all([
+        getLlamaStatus(settings.llamaServerUrl),
+        getHardwareInfo().catch(() => null),
+      ]);
+      return sendJson(res, 200, { ...status, hardware });
     }
 
     if (pathname === '/api/llama/control' && req.method === 'POST') {
@@ -303,12 +329,15 @@ const server = http.createServer(async (req, res) => {
       const chatPath = path.join(CHATS_DIR, `${id}.json`);
 
       if (req.method === 'GET') {
-        const data = JSON.parse(await fs.readFile(chatPath, 'utf8'));
-        return sendJson(res, 200, data);
+        const raw = JSON.parse(await fs.readFile(chatPath, 'utf8'));
+        const wasLegacy = !isDagChat(raw);
+        const dag = ensureDagChat(raw);
+        return sendJson(res, 200, { ...dag, _convertedFromLegacy: wasLegacy });
       }
       if (req.method === 'PUT') {
         const body = await readBody(req);
         const payload = { ...body, id, updatedAt: Date.now() };
+        delete payload._convertedFromLegacy;
         await fs.writeFile(chatPath, JSON.stringify(payload, null, 2), 'utf8');
         return sendJson(res, 200, payload);
       }
@@ -396,6 +425,13 @@ const server = http.createServer(async (req, res) => {
       const id = decodeURIComponent(pathname.slice('/api/skills/'.length));
       await deleteSkill(id);
       return sendJson(res, 200, { skills: await listSkills() });
+    }
+
+    // Document attachment text extraction
+    if (pathname === '/api/attachments/extract' && req.method === 'POST') {
+      const body = await readBody(req);
+      const doc = await extractDocumentAttachment(body);
+      return sendJson(res, 200, { attachment: doc });
     }
 
     // Compact chat history into summary

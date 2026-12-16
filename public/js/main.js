@@ -1,0 +1,105 @@
+import { api, el, state } from './api.js';
+import { applyViewportTransform, initCanvasEngine, recentreCanvas } from './canvas.js';
+import {
+  bindDrawerEvents,
+  closeAllDrawers,
+  closeFolderMemoryModal,
+  configureDrawers,
+  populateSettingsForm,
+  refreshChatList,
+  refreshLocalModels,
+  refreshMcp,
+  refreshSkills,
+  refreshWorkspaceTree,
+} from './drawers.js';
+import { createEmptyGraph } from './graph.js';
+import {
+  bindHudEvents,
+  refreshLlamaStatus,
+  saveCurrentGraph,
+  updateActiveModelLabels,
+  updateBranchIndicator,
+  updateControlsSummary,
+} from './hud.js';
+import { closeFullscreenArtifact, configureNodes, renderCanvasNodes } from './nodes.js';
+
+function loadCanvasIntoView() {
+  renderCanvasNodes();
+  applyViewportTransform();
+  updateBranchIndicator();
+  if (Object.keys(state.graph?.nodes || {}).length > 0) {
+    requestAnimationFrame(() => recentreCanvas());
+  }
+}
+
+async function init() {
+  state.settings = await api('/api/settings');
+
+  configureNodes({
+    onSelectionChanged: updateBranchIndicator,
+    onGraphChanged: updateBranchIndicator,
+    onPersistGraph: () => saveCurrentGraph(),
+  });
+
+  configureDrawers({
+    onCanvasLoaded: loadCanvasIntoView,
+    onGraphMetaChanged: updateBranchIndicator,
+    onControlsChanged: () => {
+      updateControlsSummary();
+      updateActiveModelLabels();
+    },
+    onRefreshLlamaStatus: refreshLlamaStatus,
+  });
+
+  initCanvasEngine({
+    persistCallback: () => {
+      if (Object.keys(state.graph?.nodes || {}).length > 0) {
+        return saveCurrentGraph();
+      }
+      return Promise.resolve();
+    },
+  });
+
+  bindDrawerEvents();
+  bindHudEvents();
+
+  el('popover-new-canvas-btn').onclick = () => {
+    el('composer-controls-menu').hidden = true;
+    state.graph = createEmptyGraph({
+      folderId: state.graph?.folderId || null,
+      model: el('model-select')?.value || state.settings?.defaultModel || '',
+    });
+    state.compactUndo = null;
+    loadCanvasIntoView();
+  };
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      el('composer-controls-menu').hidden = true;
+      el('slash-menu').hidden = true;
+      closeAllDrawers();
+      closeFolderMemoryModal();
+      closeFullscreenArtifact();
+    }
+  });
+
+  populateSettingsForm(state.settings);
+
+  await Promise.all([
+    refreshLlamaStatus(),
+    refreshChatList(),
+    refreshSkills(),
+    refreshMcp(),
+    refreshWorkspaceTree(),
+    refreshLocalModels(),
+  ]);
+
+  state.graph = createEmptyGraph({
+    model: el('model-select')?.value || state.settings?.defaultModel || '',
+  });
+  loadCanvasIntoView();
+
+  setInterval(refreshLlamaStatus, 8000);
+}
+
+init();
