@@ -1,5 +1,6 @@
 import { api, el, escapeHtml, formatBytes, state } from './api.js';
 import { createEmptyGraph, ensureDagGraph } from './graph.js';
+import { applyThemeToDocument, bindThemeStudioEvents, renderThemeStudio } from './theme-studio.js';
 
 let callbacks = {};
 
@@ -47,6 +48,7 @@ export function switchSettingsTab(tabName) {
   });
   if (tabName === 'mcp') refreshMcp();
   else if (tabName === 'skills') refreshSkills();
+  else if (tabName === 'theme') renderThemeStudio();
 }
 
 // --- Projects & Saved Canvases ---
@@ -159,6 +161,7 @@ function buildChatItemElement(chat) {
     const raw = await api(`/api/chats/${chat.id}`);
     state.graph = ensureDagGraph(raw);
     state.compactUndo = null;
+    state.layoutUndo = null;
     if (state.graph.model && [...el('model-select').options].some((o) => o.value === state.graph.model)) {
       el('model-select').value = state.graph.model;
     }
@@ -382,6 +385,8 @@ async function summariseFolderMemory() {
   const btn = el('folder-summarise-btn');
   btn.disabled = true;
   btn.textContent = 'Summarising...';
+  state.isProcessing = true;
+  callbacks.onProcessingChanged?.();
   try {
     const model = el('model-select').value || state.settings?.defaultModel;
     const res = await api(`/api/folders/${folderId}/summarise`, {
@@ -395,6 +400,8 @@ async function summariseFolderMemory() {
   } catch (err) {
     alert(`Failed to summarise folder: ${err.message}`);
   } finally {
+    state.isProcessing = false;
+    callbacks.onProcessingChanged?.();
     btn.disabled = false;
     btn.textContent = 'Summarise Folder Chats';
   }
@@ -1057,6 +1064,19 @@ export function populateSettingsForm(settings) {
   el('set-max-tokens').value = settings.maxTokens ?? -1;
   el('set-reasoning-effort').value = effort;
   el('set-shell-tool').checked = settings.enableShellTool;
+
+  if (el('set-canvas-layout-mode')) {
+    el('set-canvas-layout-mode').value = settings.canvasLayoutMode || 'tidy_tree';
+    el('set-layout-density').value = settings.layoutDensity || 'balanced';
+    el('set-auto-organise').checked = Boolean(settings.autoOrganiseOnChange);
+    el('set-stack-sidecars').checked = Boolean(settings.stackSidecarOutputs);
+    el('set-stack-inactive-branches').checked = Boolean(settings.stackInactiveBranches);
+    el('set-stack-old-turns').checked = Boolean(settings.stackOldTurns);
+    el('set-auto-collapse-inactive').checked = Boolean(settings.autoCollapseInactive);
+    el('set-show-muted-wires').checked = settings.showMutedWires !== false;
+  }
+
+  applyThemeToDocument(settings);
   callbacks.onControlsChanged?.();
 }
 
@@ -1065,7 +1085,9 @@ export function bindDrawerEvents() {
   el('nav-workspace-btn').onclick = () => openDrawer('workspace');
   el('nav-models-btn').onclick = () => openDrawer('models');
   el('nav-settings-btn').onclick = () => openDrawer('settings', 'general');
+  el('nav-theme-btn')?.addEventListener('click', () => openDrawer('settings', 'theme'));
   el('drawer-backdrop').onclick = () => closeAllDrawers();
+  bindThemeStudioEvents();
 
   document.querySelectorAll('.drawer-close-btn').forEach((btn) => {
     btn.onclick = () => closeAllDrawers();
@@ -1081,6 +1103,7 @@ export function bindDrawerEvents() {
       model: el('model-select')?.value || state.settings?.defaultModel || '',
     });
     state.compactUndo = null;
+    state.layoutUndo = null;
     callbacks.onCanvasLoaded?.();
     renderChatList();
     closeAllDrawers();
@@ -1260,4 +1283,49 @@ export function bindDrawerEvents() {
     el('settings-saved-msg').hidden = false;
     setTimeout(() => (el('settings-saved-msg').hidden = true), 2000);
   };
+
+  const readCanvasSettingsPatch = () => ({
+    canvasLayoutMode: el('set-canvas-layout-mode').value,
+    layoutDensity: el('set-layout-density').value,
+    autoOrganiseOnChange: el('set-auto-organise').checked,
+    stackSidecarOutputs: el('set-stack-sidecars').checked,
+    stackInactiveBranches: el('set-stack-inactive-branches').checked,
+    stackOldTurns: el('set-stack-old-turns').checked,
+    autoCollapseInactive: el('set-auto-collapse-inactive').checked,
+    showMutedWires: el('set-show-muted-wires').checked,
+  });
+
+  const saveCanvasSettings = async (applyAfter = false) => {
+    state.settings = await api('/api/settings', {
+      method: 'PUT',
+      body: JSON.stringify(readCanvasSettingsPatch()),
+    });
+    populateSettingsForm(state.settings);
+    if (applyAfter) {
+      await callbacks.onOrganiseRequested?.();
+    } else {
+      callbacks.onWiresRefresh?.();
+    }
+    const msg = el('canvas-settings-saved-msg');
+    if (msg) {
+      msg.hidden = false;
+      setTimeout(() => (msg.hidden = true), 2000);
+    }
+  };
+
+  el('canvas-settings-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    await saveCanvasSettings(false);
+  });
+  el('canvas-save-apply-btn')?.addEventListener('click', () => saveCanvasSettings(true));
+  el('canvas-reset-btn')?.addEventListener('click', () => {
+    el('set-canvas-layout-mode').value = 'tidy_tree';
+    el('set-layout-density').value = 'balanced';
+    el('set-auto-organise').checked = false;
+    el('set-stack-sidecars').checked = false;
+    el('set-stack-inactive-branches').checked = false;
+    el('set-stack-old-turns').checked = false;
+    el('set-auto-collapse-inactive').checked = false;
+    el('set-show-muted-wires').checked = true;
+  });
 }

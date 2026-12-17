@@ -1,5 +1,5 @@
 import { api, el, state } from './api.js';
-import { applyViewportTransform, initCanvasEngine, recentreCanvas } from './canvas.js';
+import { applyViewportTransform, initCanvasEngine, recentreCanvas, syncWires } from './canvas.js';
 import {
   bindDrawerEvents,
   closeAllDrawers,
@@ -15,18 +15,25 @@ import {
 import { createEmptyGraph } from './graph.js';
 import {
   bindHudEvents,
+  organiseCurrentCanvas,
   refreshLlamaStatus,
+  renderTopbarStatus,
   saveCurrentGraph,
   updateActiveModelLabels,
   updateBranchIndicator,
   updateControlsSummary,
+  updateMultiSelectBar,
+  updateOrganiseControls,
 } from './hud.js';
 import { closeFullscreenArtifact, configureNodes, renderCanvasNodes } from './nodes.js';
 
 function loadCanvasIntoView() {
+  state.selectedNodeIds.clear();
   renderCanvasNodes();
   applyViewportTransform();
   updateBranchIndicator();
+  updateMultiSelectBar();
+  updateOrganiseControls();
   if (Object.keys(state.graph?.nodes || {}).length > 0) {
     requestAnimationFrame(() => recentreCanvas());
   }
@@ -39,6 +46,8 @@ async function init() {
     onSelectionChanged: updateBranchIndicator,
     onGraphChanged: updateBranchIndicator,
     onPersistGraph: () => saveCurrentGraph(),
+    onNodeLayoutChanged: () => organiseCurrentCanvas({ isAuto: true, persist: false }),
+    onMultiSelectChanged: updateMultiSelectBar,
   });
 
   configureDrawers({
@@ -47,8 +56,12 @@ async function init() {
     onControlsChanged: () => {
       updateControlsSummary();
       updateActiveModelLabels();
+      updateOrganiseControls();
     },
     onRefreshLlamaStatus: refreshLlamaStatus,
+    onOrganiseRequested: () => organiseCurrentCanvas({ persist: true, recentre: true }),
+    onWiresRefresh: () => syncWires(),
+    onProcessingChanged: () => renderTopbarStatus(),
   });
 
   initCanvasEngine({
@@ -70,10 +83,16 @@ async function init() {
       model: el('model-select')?.value || state.settings?.defaultModel || '',
     });
     state.compactUndo = null;
+    state.layoutUndo = null;
     loadCanvasIntoView();
   };
 
   document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'l') {
+      e.preventDefault();
+      organiseCurrentCanvas({ persist: true, recentre: true });
+      return;
+    }
     if (e.key === 'Escape') {
       el('composer-controls-menu').hidden = true;
       el('slash-menu').hidden = true;

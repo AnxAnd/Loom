@@ -20,60 +20,72 @@
 
       <!-- Empty Canvas Onboarding State -->
       <section id="canvas-empty-state" class="canvas-empty-state">
-        <div class="empty-kicker">[ SISSTEM88 · LOOM SPATIAL CANVAS ]</div>
+        <div class="empty-kicker">[ Loom by Sisstem88 ]</div>
         <h1 id="empty-heading">Infinite Local Node Workspace</h1>
         <p>Run prompts to spawn linked Reasoning, Workspace File Tree, and Live Artifact nodes. Branch parallel paths or prune dead ends without polluting context.</p>
-        <div class="starter-grid">
-          <button type="button" class="starter-card" data-prompt="Create an interactive HTML artifact of a Pomodoro timer with clean monochrome styling.">
-            <span class="starter-tag">01 · ARTIFACT</span>
-            <strong>Live Pomodoro Timer</strong>
-            <span>Spawn Prompt → Reasoning → Live Artifact Preview</span>
-          </button>
-          <button type="button" class="starter-card" data-prompt="List the files in my workspace and summarise what projects are here.">
-            <span class="starter-tag">02 · WORKSPACE</span>
-            <strong>Explore Workspace</strong>
-            <span>Inspect real files in your local directory</span>
-          </button>
-          <button type="button" class="starter-card" data-prompt="Create a small Python script hello_local.py in my workspace that prints system info, then run it to verify.">
-            <span class="starter-tag">03 · CODE &amp; SHELL</span>
-            <strong>Create &amp; Verify Script</strong>
-            <span>Write and run local code with tool trace</span>
-          </button>
-          <button type="button" class="starter-card" data-prompt="Create a clean SVG architecture diagram artifact showing how llama-server, model-configs.ini, MCP servers, and Skills work together.">
-            <span class="starter-tag">04 · SVG DIAGRAM</span>
-            <strong>Local Stack Diagram</strong>
-            <span>Render an interactive SVG node architecture</span>
-          </button>
-        </div>
       </section>
     </main>
 
-    <!-- Top-Centre Telemetry Pill -->
-    <header class="hud-top-centre">
-      <div class="telemetry-pill">
-        <div class="brand-mark">
-          <svg class="brand-svg" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 20V7M12 16L7 12V7M12 11L16 8V5M12 14H17L19 11V8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-            <circle cx="12" cy="20" r="2" fill="currentColor"/>
-            <circle cx="7" cy="7" r="2" fill="currentColor"/>
-            <circle cx="16" cy="5" r="1.7" fill="#8E95A2"/>
-            <circle cx="19" cy="8" r="1.7" fill="#8E95A2"/>
-          </svg>
-          <span class="brand-name">Loom</span>
+    <!-- Full-Width Apogee / Parallax Style Top Navigation Bar -->
+    <header class="hud-topbar">
+      <!-- Left Zone: Brand Logo + Model Preset Switcher -->
+      <div class="topbar-left">
+        <div class="brand-mark" title="Loom Local AI Studio">
+          <div class="brand-icon-box">
+            <svg class="brand-svg" viewBox="0 0 128 128" aria-hidden="true">
+              <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M64 98 V40" stroke="var(--accent-secondary, var(--ink-secondary))" stroke-width="6"/>
+                <path d="M64 82 L44 64 V44" stroke="var(--accent, var(--ink))" stroke-width="6.5"/>
+                <path d="M44 64 H32" stroke="var(--chrome-secondary, var(--ink-secondary))" stroke-width="5.5"/>
+                <path d="M64 58 L76 44 V32" stroke="var(--accent-secondary, var(--ink-secondary))" stroke-width="5.5"/>
+                <path d="M64 70 H84 L94 60 V48" stroke="var(--chrome-ink, var(--ink))" stroke-width="5.5"/>
+              </g>
+              <g stroke="var(--chrome-elev, var(--bg-elev))" stroke-width="2.5">
+                <circle cx="64" cy="98" r="7.5" fill="var(--accent, var(--ink))"/>
+                <circle cx="44" cy="64" r="6" fill="var(--accent, var(--ink))"/>
+                <circle cx="44" cy="44" r="8" fill="var(--accent, var(--ink))"/>
+                <circle cx="32" cy="64" r="7" fill="var(--chrome-secondary, var(--ink-secondary))"/>
+                <circle cx="64" cy="58" r="5.5" fill="var(--accent-secondary, var(--ink-secondary))"/>
+                <circle cx="76" cy="32" r="7.5" fill="var(--accent-secondary, var(--ink-secondary))"/>
+                <circle cx="84" cy="70" r="5.5" fill="var(--chrome-ink, var(--ink))"/>
+                <circle cx="94" cy="48" r="7.5" fill="var(--chrome-ink, var(--ink))"/>
+              </g>
+            </svg>
+          </div>
+          <span class="brand-name">LOOM</span>
         </div>
 
         <span class="hud-sep"></span>
 
         <div class="telemetry-model">
-          <span class="mono-dim">Local ROCm ·</span>
           <select id="model-select" class="hud-select mono" title="Switch active local GGUF preset"></select>
         </div>
+      </div>
 
-        <span class="hud-sep"></span>
+      <!-- Centre Zone: Segmented Workspace Navigation Pill -->
+      <div class="topbar-centre">
+        <nav class="topbar-segmented-pill" aria-label="Primary Loom Navigation">
+          <button type="button" id="nav-projects-btn" class="hud-nav-btn" title="Projects &amp; Saved Canvases">Canvases</button>
+          <button type="button" id="nav-workspace-btn" class="hud-nav-btn" title="Workspace Files &amp; Folder Memory">Workspace</button>
+          <button type="button" id="nav-models-btn" class="hud-nav-btn" title="Local Models &amp; Hugging Face Hub">Models <span id="badge-models" class="hud-count">0</span></button>
+          <button type="button" id="nav-settings-btn" class="hud-nav-btn" title="General, Canvas, Theme Studio, MCP &amp; Skills">Settings</button>
+        </nav>
+      </div>
 
-        <div id="hud-vram" class="telemetry-vram mono" title="GPU VRAM telemetry">VRAM -- / --</div>
-
-        <span class="hud-sep"></span>
+      <!-- Right Zone: Status / Zigzag VRAM Loader + Theme Studio Shortcut -->
+      <div class="topbar-right">
+        <div id="llama-loading-pill" class="vram-zigzag-pill" title="Loading model into GPU VRAM" hidden>
+          <div class="vram-zigzag-track">
+            <div id="vram-zigzag-fill" class="vram-zigzag-fill"></div>
+            <svg class="vram-zigzag-svg" viewBox="0 0 120 18" preserveAspectRatio="none" aria-hidden="true">
+              <polyline
+                class="vram-zigzag-line"
+                points="0,9 8,3 16,15 24,3 32,15 40,3 48,15 56,3 64,15 72,3 80,15 88,3 96,15 104,3 112,15 120,9"
+              />
+            </svg>
+          </div>
+          <span id="llama-loading-text" class="vram-zigzag-label mono">Loading VRAM…</span>
+        </div>
 
         <div id="llama-status-pill" class="status-pill offline">
           <span class="status-dot"></span>
@@ -83,12 +95,10 @@
 
         <span class="hud-sep"></span>
 
-        <nav class="hud-nav">
-          <button type="button" id="nav-projects-btn" class="hud-nav-btn" title="Projects &amp; Saved Canvases">Canvases</button>
-          <button type="button" id="nav-workspace-btn" class="hud-nav-btn" title="Workspace Files &amp; Folder Memory">Workspace</button>
-          <button type="button" id="nav-models-btn" class="hud-nav-btn" title="Local Models &amp; Hugging Face Hub">Models <span id="badge-models" class="hud-count">0</span></button>
-          <button type="button" id="nav-settings-btn" class="hud-nav-btn" title="General, Sampler, MCP &amp; Skills">Settings</button>
-        </nav>
+        <button type="button" id="nav-theme-btn" class="topbar-theme-btn" title="Open Theme Studio &amp; Window Colours">
+          <span id="nav-theme-dot" class="topbar-theme-dot"></span>
+          <span>Theme</span>
+        </button>
       </div>
     </header>
 
@@ -107,6 +117,11 @@
         <span id="minimap-zoom" class="minimap-zoom-readout mono">100%</span>
         <button type="button" id="zoom-in-btn" class="hud-icon-btn" title="Zoom in (Ctrl + =)">+</button>
         <button type="button" id="recentre-btn" class="hud-icon-btn" title="Recentre canvas (Ctrl + 0)">⊙</button>
+      </div>
+      <div class="minimap-organise-row">
+        <button type="button" id="organise-now-btn" class="minimap-organise-btn mono" title="Auto-organise canvas using Settings layout (Ctrl + Shift + L)">⊞ Organise</button>
+        <button type="button" id="organise-undo-btn" class="hud-icon-btn" title="Undo last layout change" hidden>↶</button>
+        <button type="button" id="organise-settings-btn" class="hud-icon-btn" title="Configure layout &amp; stacking in Settings">⚙</button>
       </div>
     </aside>
 
@@ -148,6 +163,13 @@
           <button type="button" id="clear-branch-btn" class="branch-clear-btn" title="Detach from current branch and start a new root" hidden>New Root</button>
         </div>
         <button type="button" id="folder-context-pill" class="branch-indicator mono clickable" hidden></button>
+        <div id="multi-select-bar" class="branch-indicator mono multi-select-bar" hidden>
+          <span id="multi-select-count">0 selected</span>
+          <button type="button" id="multi-stack-btn" class="branch-clear-btn" title="Stack selected cards into a deck">Stack</button>
+          <button type="button" id="multi-collapse-btn" class="branch-clear-btn" title="Collapse selected cards">Collapse</button>
+          <button type="button" id="multi-expand-btn" class="branch-clear-btn" title="Expand selected cards">Expand</button>
+          <button type="button" id="multi-clear-btn" class="branch-clear-btn" title="Clear multi-selection">✕</button>
+        </div>
       </div>
 
       <div id="active-skills-bar" class="active-skills-bar" hidden></div>
@@ -328,6 +350,8 @@
 
       <div class="drawer-tabs">
         <button type="button" class="drawer-tab active" data-settings-tab="general">General &amp; Sampler</button>
+        <button type="button" class="drawer-tab" data-settings-tab="canvas">Canvas &amp; Layout</button>
+        <button type="button" class="drawer-tab" data-settings-tab="theme">Theme Studio</button>
         <button type="button" class="drawer-tab" data-settings-tab="mcp">
           <span>MCP Servers</span>
           <span id="badge-mcp" class="badge">0</span>
@@ -386,6 +410,183 @@
               <span id="settings-saved-msg" class="badge ok" hidden>Saved</span>
             </div>
           </form>
+        </section>
+
+        <section id="settings-tab-canvas" class="settings-section">
+          <form id="canvas-settings-form" class="card-form">
+            <div class="panel-subheader">
+              <h3>Spatial Arrangement</h3>
+              <span class="hint">Controls how <strong>Organise</strong> arranges chats &amp; outputs</span>
+            </div>
+            <div class="grid-2">
+              <label>Layout Mode
+                <select id="set-canvas-layout-mode">
+                  <option value="tidy_tree">Tidy Tree (Horizontal DAG)</option>
+                  <option value="vertical_thread">Vertical Thread (Stacked Columns)</option>
+                  <option value="outputs_gallery">Outputs Gallery (Chat Left · Outputs Grid)</option>
+                  <option value="freeform">Freeform (Manual Placement Only)</option>
+                </select>
+              </label>
+              <label>Card Spacing Density
+                <select id="set-layout-density">
+                  <option value="compact">Compact</option>
+                  <option value="balanced">Balanced</option>
+                  <option value="spacious">Spacious</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="panel-subheader">
+              <h3>Auto-Organise &amp; Card Stacking</h3>
+              <span class="hint">Tip: Shift+Click cards on the canvas to stack manually</span>
+            </div>
+            <label class="checkbox-row">
+              <input type="checkbox" id="set-auto-organise" />
+              <span><strong>Auto-organise on change</strong> — re-pack canvas when turns spawn, outputs finish, or cards collapse</span>
+            </label>
+            <label class="checkbox-row">
+              <input type="checkbox" id="set-stack-sidecars" />
+              <span><strong>Stack turn outputs</strong> — group multiple artifacts &amp; file trees per turn into a paged card deck</span>
+            </label>
+            <label class="checkbox-row">
+              <input type="checkbox" id="set-stack-inactive-branches" />
+              <span><strong>Stack inactive branches</strong> — fold non-active sibling branches into compact decks</span>
+            </label>
+            <label class="checkbox-row">
+              <input type="checkbox" id="set-stack-old-turns" />
+              <span><strong>Stack older turns</strong> — group earlier linear turns into a history stack (keeps latest turn open)</span>
+            </label>
+            <label class="checkbox-row">
+              <input type="checkbox" id="set-auto-collapse-inactive" />
+              <span><strong>Auto-collapse inactive cards</strong> — fold cards outside the active branch down to 1-line summaries</span>
+            </label>
+            <label class="checkbox-row">
+              <input type="checkbox" id="set-show-muted-wires" />
+              <span><strong>Show muted cross-wires</strong> — display subtle wires in Outputs Gallery &amp; stacked decks</span>
+            </label>
+
+            <div class="row-gap">
+              <button type="submit" class="btn-primary btn-sm">Save Defaults</button>
+              <button type="button" id="canvas-save-apply-btn" class="btn-ghost btn-sm">Save &amp; Organise Canvas</button>
+              <button type="button" id="canvas-reset-btn" class="btn-ghost btn-sm">Reset Defaults</button>
+              <span id="canvas-settings-saved-msg" class="badge ok" hidden>Saved</span>
+            </div>
+          </form>
+        </section>
+
+        <section id="settings-tab-theme" class="settings-section">
+          <!-- Live Interactive Preview Strip (Apogee & Parallax style) -->
+          <div class="ts-preview-strip">
+            <div class="ts-preview-header">
+              <span class="mono-dim">LIVE INTERACTIVE THEME PREVIEW</span>
+              <span id="theme-studio-active-badge" class="badge">Loom Monochrome</span>
+            </div>
+            <div class="ts-preview-cards">
+              <div class="ts-mini-card ts-mini-prompt">
+                <div class="ts-mini-tag">[ PROMPT · INPUT ]</div>
+                <div class="ts-mini-body">Build an interactive analytics summary...</div>
+              </div>
+              <div class="ts-mini-card ts-mini-reasoning">
+                <div class="ts-mini-tag">[ REASONING &amp; TOOLS ]</div>
+                <div class="ts-mini-body">Output window with live colour preview</div>
+              </div>
+              <div class="ts-mini-card ts-mini-artifact">
+                <div class="ts-mini-tag">[ LIVE ARTIFACT ]</div>
+                <div class="ts-mini-body">Preview / Code deliverable</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Theme Studio Sub-Tabs -->
+          <div class="ts-subtabs">
+            <button type="button" class="btn-ghost btn-xs active" data-ts-tab="browse">Preset Library</button>
+            <button type="button" class="btn-ghost btn-xs" data-ts-tab="custom">Custom &amp; Window Colours</button>
+            <button type="button" class="btn-ghost btn-xs" data-ts-tab="import">TOML &amp; JSON Import</button>
+          </div>
+
+          <!-- Tab 1: Preset Library -->
+          <div id="ts-panel-browse" class="ts-panel">
+            <div class="skill-filter-bar">
+              <button type="button" class="btn-ghost btn-xs active" data-theme-cat="all">All</button>
+              <button type="button" class="btn-ghost btn-xs" data-theme-cat="Standard">Standard</button>
+              <button type="button" class="btn-ghost btn-xs" data-theme-cat="Omarchy">Cosmic &amp; Omarchy</button>
+              <button type="button" class="btn-ghost btn-xs" data-theme-cat="Sensory & Accessibility">Sensory</button>
+              <button type="button" class="btn-ghost btn-xs" data-theme-cat="custom">Custom</button>
+            </div>
+            <div id="ts-cards-grid" class="ts-cards-grid"></div>
+          </div>
+
+          <!-- Tab 2: Custom Theme Builder & Per-Window Colour Customiser -->
+          <div id="ts-panel-custom" class="ts-panel" hidden>
+            <div class="card-form">
+              <div class="panel-subheader">
+                <div>
+                  <h3>Individual Window Colours</h3>
+                  <span class="hint">Give different Loom windows distinct colours (e.g. make Output cards yellow)</span>
+                </div>
+                <div class="row-gap">
+                  <button type="button" id="win-style-solid-btn" class="btn-ghost btn-xs active" title="Colour the full window card with auto-contrast text">Solid</button>
+                  <button type="button" id="win-style-tint-btn" class="btn-ghost btn-xs" title="Subtle dark-mode tint + coloured border">Soft Tint</button>
+                  <button type="button" id="ts-reset-windows-btn" class="btn-danger-outline btn-xs">Reset All</button>
+                </div>
+              </div>
+              <div id="ts-window-colors-grid" class="ts-window-colors-grid"></div>
+            </div>
+
+            <form id="ts-builder-form" class="card-form">
+              <div class="panel-subheader">
+                <h3>Custom App Theme Builder</h3>
+                <button type="button" id="ts-builder-load-btn" class="btn-ghost btn-xs">Load Active Theme</button>
+              </div>
+              <input type="hidden" id="ts-builder-id" />
+              <label>Theme Name
+                <input type="text" id="ts-builder-name" placeholder="My Custom Loom Theme" required />
+              </label>
+              <div class="grid-2">
+                <label>Canvas Background
+                  <input type="color" id="ts-build-bg" value="#0B0C0E" />
+                </label>
+                <label>Surface / Navbar
+                  <input type="color" id="ts-build-surface" value="#141619" />
+                </label>
+                <label>Primary Text
+                  <input type="color" id="ts-build-ink" value="#F5F6F7" />
+                </label>
+                <label>Secondary Text
+                  <input type="color" id="ts-build-ink-secondary" value="#8E95A2" />
+                </label>
+                <label>Primary Accent
+                  <input type="color" id="ts-build-accent" value="#38BDF8" />
+                </label>
+                <label>Secondary Accent
+                  <input type="color" id="ts-build-secondary" value="#818CF8" />
+                </label>
+                <label>Wire Colour
+                  <input type="color" id="ts-build-wire" value="#343942" />
+                </label>
+              </div>
+              <div class="row-gap">
+                <button type="submit" class="btn-primary btn-sm">Save &amp; Apply Theme</button>
+              </div>
+            </form>
+          </div>
+
+          <!-- Tab 3: Omarchy TOML & Apogee/Parallax JSON Import/Export -->
+          <div id="ts-panel-import" class="ts-panel" hidden>
+            <div class="card-form">
+              <div class="panel-subheader">
+                <h3>Import Omarchy TOML or Apogee / Parallax JSON</h3>
+                <button type="button" id="ts-export-btn" class="btn-ghost btn-xs">Copy Active JSON</button>
+              </div>
+              <p class="hint">Paste an Omarchy <code>colors.toml</code> palette or an exported Apogee / Parallax theme JSON object.</p>
+              <input type="text" id="ts-import-name" placeholder="Optional theme name (for TOML imports)" />
+              <textarea id="ts-import-input" class="code-textarea" rows="10" placeholder='background = "#181414"&#10;accent = "#f38d70"&#10;yellow = "#f9cc6c"&#10;...or paste Parallax/Apogee JSON'></textarea>
+              <div class="row-gap">
+                <button type="button" id="ts-import-btn" class="btn-primary btn-sm">Import &amp; Apply</button>
+                <span id="ts-import-status" class="hint"></span>
+              </div>
+            </div>
+          </div>
         </section>
 
         <section id="settings-tab-mcp" class="settings-section">

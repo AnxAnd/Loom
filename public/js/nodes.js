@@ -8,6 +8,14 @@ import {
 } from './artifacts.js';
 import { attachNodeDrag, focusNodeInView, renderMinimap, schedulePersistViewport, syncWires } from './canvas.js';
 import { getActivePathHighlight, getSubtreeIds, pruneSubtree } from './graph.js';
+import {
+  cycleStackCard,
+  fanOutStack,
+  getOrderedStackMembers,
+  getStackGroups,
+  measureCanvasNodes,
+  setStackActiveCard,
+} from './layout.js';
 
 let nodeCallbacks = {};
 const filePreviewCache = new Map();
@@ -26,6 +34,20 @@ function createHeaderActions(node, { allowBranch = true, extraButtons = [] } = {
   wrap.className = 'node-header-actions';
 
   for (const btn of extraButtons) wrap.appendChild(btn);
+
+  const collapseBtn = document.createElement('button');
+  collapseBtn.type = 'button';
+  collapseBtn.className = `node-action-btn${node.collapsed ? ' active' : ''}`;
+  collapseBtn.textContent = node.collapsed ? '▸' : '▾';
+  collapseBtn.title = node.collapsed ? 'Expand card' : 'Collapse card';
+  collapseBtn.onclick = async (e) => {
+    e.stopPropagation();
+    node.collapsed = !node.collapsed;
+    updateSingleNode(node.id);
+    nodeCallbacks.onNodeLayoutChanged?.();
+    await nodeCallbacks.onPersistGraph?.();
+  };
+  wrap.appendChild(collapseBtn);
 
   if (allowBranch) {
     const branchBtn = document.createElement('button');
@@ -508,18 +530,129 @@ function renderArtifactBody(node, bodyEl) {
   bodyEl.appendChild(handle);
 }
 
-function buildNodeElement(node) {
+function getCollapsedSummary(node) {
+  const d = node.data || {};
+  if (node.type === 'prompt') {
+    return (d.content || '').trim().replace(/\s+/g, ' ').slice(0, 96) || '(Empty prompt)';
+  }
+  if (node.type === 'reasoning') {
+    if (d.isCompactionSummary) return d.speedText || 'Compacted branch summary';
+    const raw = (d.content || d.reasoning || '').trim().replace(/\s+/g, ' ');
+    return raw ? raw.slice(0, 96) : d._streaming ? 'Streaming...' : '(No text output)';
+  }
+  if (node.type === 'workspace_tree') {
+    const count = Array.isArray(d.touchedFiles) ? d.touchedFiles.length : 0;
+    return d.activePath ? `${d.activePath} (${count} touched)` : `${count} touched file(s)`;
+  }
+  if (node.type === 'artifact') {
+    return `${d.title || 'Artifact'} (${d.type || 'html'})`;
+  }
+  return node.type;
+}
+
+function getStackLabel(stackId) {
+  if (stackId.startsWith('stack_sidecar_')) return 'OUTPUTS';
+  if (stackId.startsWith('stack_branch_')) return 'BRANCH';
+  if (stackId.startsWith('stack_turns_')) return 'HISTORY';
+  return 'DECK';
+}
+
+function buildStackDeckBar(group) {
+  const bar = document.createElement('div');
+  bar.className = 'stack-deck-bar';
+  bar.addEventListener('pointerdown', (e) => e.stopPropagation());
+
+  const curIdx = Math.max(0, group.members.findIndex((m) => m.id === group.activeId));
+  const title = document.createElement('span');
+  title.className = 'stack-deck-title mono';
+  title.textContent = `STACK · ${getStackLabel(group.stackId)} (${curIdx + 1}/${group.members.length})`;
+
+  const controls = document.createElement('div');
+  controls.className = 'stack-deck-controls';
+
+  const prevBtn = makeActionBtn('◀', 'Previous card in stack', async () => {
+    if (cycleStackCard(state.graph, group.stackId, -1)) {
+      renderCanvasNodes();
+      nodeCallbacks.onGraphChanged?.();
+      await nodeCallbacks.onPersistGraph?.();
+    }
+  });
+  const nextBtn = makeActionBtn('▶', 'Next card in stack', async () => {
+    if (cycleStackCard(state.graph, group.stackId, 1)) {
+      renderCanvasNodes();
+      nodeCallbacks.onGraphChanged?.();
+      await nodeCallbacks.onPersistGraph?.();
+    }
+  });
+  const fanBtn = makeActionBtn('Fan Out', 'Unstack these cards onto the canvas', async () => {
+    const measured = measureCanvasNodes(el('nodes-layer'), state.graph);
+    if (fanOutStack(state.graph, group.stackId, measured)) {
+      renderCanvasNodes();
+      nodeCallbacks.onGraphChanged?.();
+      await nodeCallbacks.onPersistGraph?.();
+    }
+  });
+
+  controls.append(prevBtn, nextBtn, fanBtn);
+  bar.append(title, controls);
+  return bar;
+}
+
+function handleNodePointerDown(node, e) {
+  if (e.shiftKey) {
+    e.stopPropagation();
+    if (state.selectedNodeIds.has(node.id)) state.selectedNodeIds.delete(node.id);
+    else state.selectedNodeIds.add(node.id);
+    applySelectionStyling();
+    nodeCallbacks.onMultiSelectChanged?.();
+    return;
+  }
+  if (state.selectedNodeIds.size > 0) {
+    state.selectedNodeIds.clear();
+    nodeCallbacks.onMultiSelectChanged?.();
+  }
+  selectNode(node.id);
+}
+
+function buildNodeElement(node, stackGroup = null) {
   const card = document.createElement('article');
   card.className = 'canvas-node';
+  if (node.collapsed) card.classList.add('collapsed');
   card.dataset.nodeId = node.id;
   card.dataset.nodeType = node.type;
   card.style.left = `${node.x || 0}px`;
   card.style.top = `${node.y || 0}px`;
   card.style.width = `${node.width || (node.type === 'prompt' ? 340 : node.type === 'artifact' ? 480 : node.type === 'workspace_tree' ? 400 : 440)}px`;
-  if (node.height) card.style.height = `${node.height}px`;
+  if (node.height && !node.collapsed) card.style.height = `${node.height}px`;
 
-  card.addEventListener('pointerdown', () => {
-    selectNode(node.id);
+  let stackRank = -1;
+  if (stackGroup && stackGroup.members.length > 1) {
+    const ordered = getOrderedStackMembers(stackGroup);
+    stackRank = ordered.findIndex((m) => m.id === node.id);
+    if (stackRank === 0) {
+      card.classList.add('in-stack-top');
+      card.style.zIndex = '10';
+      card.appendChild(buildStackDeckBar(stackGroup));
+    } else if (stackRank === 1 || stackRank === 2) {
+      card.classList.add('in-stack-peek');
+      card.style.zIndex = String(9 - stackRank);
+      card.title = 'Click to bring this stacked card to the front';
+    } else {
+      card.classList.add('in-stack-buried');
+    }
+  }
+
+  card.addEventListener('pointerdown', (e) => {
+    if (stackRank > 0 && stackGroup) {
+      e.stopPropagation();
+      if (setStackActiveCard(state.graph, stackGroup.stackId, node.id)) {
+        renderCanvasNodes();
+        nodeCallbacks.onGraphChanged?.();
+        nodeCallbacks.onPersistGraph?.();
+      }
+      return;
+    }
+    handleNodePointerDown(node, e);
   });
 
   // Input/Output ports
@@ -527,7 +660,11 @@ function buildNodeElement(node) {
   portLeft.className = 'node-port left';
   const portRight = document.createElement('span');
   portRight.className = 'node-port right';
-  card.append(portLeft, portRight);
+  const portTop = document.createElement('span');
+  portTop.className = 'node-port top';
+  const portBottom = document.createElement('span');
+  portBottom.className = 'node-port bottom';
+  card.append(portLeft, portRight, portTop, portBottom);
 
   const header = document.createElement('div');
   header.className = 'node-header';
@@ -546,18 +683,19 @@ function buildNodeElement(node) {
   const footer = document.createElement('div');
   footer.className = 'node-footer';
 
+  const skipBody = node.collapsed || stackRank > 0;
   if (node.type === 'prompt') {
     titleText = '[ PROMPT · INPUT ]';
     subText = `${idxStr} · task_definition`;
     headerActions = createHeaderActions(node, { allowBranch: true });
-    renderPromptBody(node, body);
+    if (!skipBody) renderPromptBody(node, body);
     footer.innerHTML = `<span>Input</span><span>Created: ${formatTime(node.createdAt)}</span>`;
   } else if (node.type === 'reasoning') {
     titleText = node.data?.isCompactionSummary ? '[ CONTEXT · COMPACTED ]' : '[ REASONING & TOOLS ]';
     const effort = String(node.data?.thinkingLevel || 'medium').toUpperCase();
     subText = `${idxStr} · tool_trace · Thinking: ${effort}`;
     headerActions = createHeaderActions(node, { allowBranch: true });
-    renderReasoningBody(node, body);
+    if (!skipBody) renderReasoningBody(node, body);
     const speed = node.data?.speedText || (node.data?._streaming ? 'Streaming...' : 'Complete');
     footer.innerHTML = `<span>${escapeHtml(speed)}</span><span>${formatTime(node.createdAt)}</span>`;
   } else if (node.type === 'workspace_tree') {
@@ -565,20 +703,23 @@ function buildNodeElement(node) {
     subText = `${idxStr} · file_tree`;
     headerActions = createHeaderActions(node, { allowBranch: false });
     footer.textContent = node.data?.activePath ? `Work / ${node.data.activePath}` : 'Work /';
-    renderWorkspaceTreeBody(node, body, footer);
+    if (!skipBody) renderWorkspaceTreeBody(node, body, footer);
   } else if (node.type === 'artifact') {
     titleText = '[ LIVE ARTIFACT PREVIEW ]';
     subText = `${idxStr} · ${node.data?.title || 'artifact'}`;
     const mode = artifactModes.get(node.id) || (node.data?.type === 'code' ? 'code' : 'preview');
     const previewBtn = makeActionBtn('Preview', 'Live preview', () => {
       artifactModes.set(node.id, 'preview');
+      if (node.collapsed) node.collapsed = false;
       updateSingleNode(node.id);
     }, mode === 'preview');
     const codeBtn = makeActionBtn('Code', 'Source code', () => {
       artifactModes.set(node.id, 'code');
+      if (node.collapsed) node.collapsed = false;
       updateSingleNode(node.id);
     }, mode === 'code');
     const reloadBtn = makeActionBtn('↻', 'Reload preview', () => {
+      if (node.collapsed) return;
       const existingFrame = body.querySelector('.artifact-node-iframe');
       if (existingFrame) {
         revokeNodeBlob(existingFrame);
@@ -594,9 +735,17 @@ function buildNodeElement(node) {
       allowBranch: false,
       extraButtons: [previewBtn, codeBtn, reloadBtn, popBtn],
     });
-    renderArtifactBody(node, body);
+    if (!skipBody) renderArtifactBody(node, body);
     const statusLabel = node.data?.incomplete ? 'Status: STREAMING' : `Status: READY · ${node.data?.type || 'html'}`;
     footer.innerHTML = `<span>${escapeHtml(statusLabel)}</span><span>${formatTime(node.createdAt)}</span>`;
+  }
+
+  if (node.collapsed) {
+    body.className = 'node-body node-collapsed-body';
+    const summary = document.createElement('div');
+    summary.className = 'node-collapsed-summary';
+    summary.textContent = getCollapsedSummary(node);
+    body.appendChild(summary);
   }
 
   headerLeft.innerHTML = `<div class="node-type-tag">${escapeHtml(titleText)}</div><div class="node-sub-meta">${escapeHtml(subText)}</div>`;
@@ -604,7 +753,7 @@ function buildNodeElement(node) {
   card.append(header, body, footer);
 
   attachNodeDrag(header, node, {
-    onSelect: selectNode,
+    onSelect: (id, ev) => handleNodePointerDown({ id }, ev || {}),
     onMoved: () => nodeCallbacks.onPersistGraph?.(),
   });
 
@@ -621,9 +770,11 @@ export function applySelectionStyling() {
     const nid = card.dataset.nodeId;
     const isSel = nid === activeId;
     const inBranch = activeNodeIds.has(nid);
+    const isMulti = state.selectedNodeIds.has(nid);
     card.classList.toggle('selected', isSel);
+    card.classList.toggle('multi-selected', isMulti);
     card.classList.toggle('in-active-branch', inBranch);
-    card.classList.toggle('dimmed', hasSelection && !inBranch);
+    card.classList.toggle('dimmed', hasSelection && !inBranch && !isMulti);
   });
 
   syncWires();
@@ -645,10 +796,31 @@ export function renderCanvasNodes() {
   const nodes = Object.values(state.graph.nodes || {});
   if (emptyEl) emptyEl.hidden = nodes.length > 0;
 
+  layer.dataset.layoutMode = state.graph.layoutMode || 'tidy_tree';
+  const stackGroups = getStackGroups(state.graph);
+
   layer.querySelectorAll('.artifact-node-iframe').forEach(revokeNodeBlob);
   layer.innerHTML = '';
   for (const node of nodes) {
-    layer.appendChild(buildNodeElement(node));
+    const group = node.stackId ? stackGroups.get(node.stackId) : null;
+    layer.appendChild(buildNodeElement(node, group));
+  }
+
+  for (const group of stackGroups.values()) {
+    const topCard = layer.querySelector(`[data-node-id="${CSS.escape(group.activeId)}"]`);
+    if (!topCard) continue;
+    const w = topCard.offsetWidth;
+    const h = topCard.offsetHeight;
+    if (w > 0 && h > 0) {
+      for (const m of group.members) {
+        if (m.id === group.activeId) continue;
+        const peekCard = layer.querySelector(`[data-node-id="${CSS.escape(m.id)}"]`);
+        if (peekCard && peekCard.classList.contains('in-stack-peek')) {
+          peekCard.style.width = `${w}px`;
+          peekCard.style.height = `${h}px`;
+        }
+      }
+    }
   }
 
   applySelectionStyling();
@@ -663,6 +835,16 @@ export function updateSingleNode(nodeId) {
   const existing = layer.querySelector(`[data-node-id="${CSS.escape(nodeId)}"]`);
   if (!existing) {
     renderCanvasNodes();
+    return;
+  }
+
+  const stackGroup = node.stackId ? getStackGroups(state.graph).get(node.stackId) || null : null;
+  const collapseChanged = existing.classList.contains('collapsed') !== Boolean(node.collapsed);
+  if (node.collapsed || collapseChanged) {
+    const oldFrame = existing.querySelector('.artifact-node-iframe');
+    revokeNodeBlob(oldFrame);
+    existing.replaceWith(buildNodeElement(node, stackGroup));
+    applySelectionStyling();
     return;
   }
 
@@ -688,11 +870,11 @@ export function updateSingleNode(nodeId) {
       applySelectionStyling();
       return;
     }
-    const fresh = buildNodeElement(node);
+    const fresh = buildNodeElement(node, stackGroup);
     fresh.dataset.artSig = sig;
     existing.replaceWith(fresh);
   } else {
-    const fresh = buildNodeElement(node);
+    const fresh = buildNodeElement(node, stackGroup);
     existing.replaceWith(fresh);
   }
 

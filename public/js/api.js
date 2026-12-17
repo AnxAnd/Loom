@@ -5,9 +5,13 @@ export const state = {
   models: [],
   hardware: null,
   llamaOnline: false,
+  isModelLoading: false,
+  isProcessing: false,
   chats: [],
   folders: [],
   graph: null, // Active DAG canvas { id, title, folderId, model, viewport, activeNodeId, nodes, edges }
+  selectedNodeIds: new Set(),
+  layoutUndo: null,
   activeMemoryFolderId: null,
   compactUndo: null,
   isCompacting: false,

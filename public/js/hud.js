@@ -1,6 +1,6 @@
 import { api, el, escapeHtml, state } from './api.js';
 import { extractArtifactsFromText } from './artifacts.js';
-import { focusNodeInView } from './canvas.js';
+import { focusNodeInView, recentreCanvas } from './canvas.js';
 import {
   openDrawer,
   openFolderMemoryModal,
@@ -17,7 +17,88 @@ import {
   resolveAncestorMessages,
   upsertSidecarNodes,
 } from './graph.js';
-import { clearFilePreviewCache, openFullscreenArtifact, renderCanvasNodes, selectNode, updateSingleNode } from './nodes.js';
+import {
+  captureLayoutSnapshot,
+  measureCanvasNodes,
+  organiseGraph,
+  restoreLayoutSnapshot,
+  stackSelectedNodes,
+} from './layout.js';
+import {
+  applySelectionStyling,
+  clearFilePreviewCache,
+  openFullscreenArtifact,
+  renderCanvasNodes,
+  selectNode,
+  updateSingleNode,
+} from './nodes.js';
+
+const LAYOUT_LABELS = {
+  tidy_tree: 'Tidy Tree',
+  vertical_thread: 'Vertical Thread',
+  outputs_gallery: 'Outputs Gallery',
+  freeform: 'Freeform (Tidy Tree)',
+};
+
+export function updateOrganiseControls() {
+  const undoBtn = el('organise-undo-btn');
+  if (undoBtn) {
+    undoBtn.hidden = !(state.layoutUndo && state.layoutUndo.chatId === state.graph?.id);
+  }
+  const nowBtn = el('organise-now-btn');
+  if (nowBtn) {
+    const mode = state.settings?.canvasLayoutMode || 'tidy_tree';
+    const label = LAYOUT_LABELS[mode] || 'Tidy Tree';
+    nowBtn.title = `Organise canvas using ${label} (Ctrl + Shift + L)`;
+  }
+}
+
+export function updateMultiSelectBar() {
+  const bar = el('multi-select-bar');
+  if (!bar) return;
+  const count = state.selectedNodeIds.size;
+  bar.hidden = count === 0;
+  if (count === 0) return;
+  const countEl = el('multi-select-count');
+  if (countEl) countEl.textContent = `${count} selected`;
+  const stackBtn = el('multi-stack-btn');
+  if (stackBtn) stackBtn.disabled = count < 2;
+}
+
+export async function organiseCurrentCanvas({ persist = true, recentre = false, isAuto = false } = {}) {
+  if (!state.graph || Object.keys(state.graph.nodes || {}).length === 0) return;
+  if (isAuto && !state.settings?.autoOrganiseOnChange) return;
+
+  const mode = state.settings?.canvasLayoutMode || 'tidy_tree';
+  const forceMode = !isAuto && mode === 'freeform' ? 'tidy_tree' : null;
+  if (isAuto && mode === 'freeform' && !state.settings?.autoCollapseInactive) return;
+
+  const snapshot = !isAuto ? captureLayoutSnapshot(state.graph) : null;
+  const measured = measureCanvasNodes(el('nodes-layer'), state.graph);
+  organiseGraph(state.graph, state.settings || {}, measured, { forceMode });
+
+  if (!isAuto && snapshot) {
+    state.layoutUndo = { chatId: state.graph.id, snapshot };
+  }
+
+  updateOrganiseControls();
+  renderCanvasNodes();
+  if (recentre) {
+    requestAnimationFrame(() => recentreCanvas());
+  }
+  if (persist) {
+    await saveCurrentGraph().catch(() => {});
+  }
+}
+
+export async function undoOrganiseCanvas() {
+  if (!state.layoutUndo || state.layoutUndo.chatId !== state.graph?.id) return;
+  restoreLayoutSnapshot(state.graph, state.layoutUndo.snapshot);
+  state.layoutUndo = null;
+  updateOrganiseControls();
+  renderCanvasNodes();
+  await saveCurrentGraph().catch(() => {});
+}
 
 export async function saveCurrentGraph() {
   if (!state.graph) return;
@@ -97,6 +178,58 @@ export function updateBranchIndicator() {
   }
 }
 
+export function renderTopbarStatus() {
+  const pill = el('llama-status-pill');
+  const txt = el('llama-status-text');
+  const startBtn = el('llama-start-btn');
+  const loadingPill = el('llama-loading-pill');
+  const loadingText = el('llama-loading-text');
+  const loadingFill = el('vram-zigzag-fill');
+  if (!pill || !txt) return;
+
+  const modelLoading =
+    state.isModelLoading || (state.models || []).some((m) => m.status?.value === 'loading');
+  const isProcessing =
+    Boolean(state.abortController) || Boolean(state.isCompacting) || Boolean(state.isProcessing);
+
+  if (modelLoading) {
+    pill.hidden = true;
+    if (startBtn) startBtn.hidden = true;
+    if (loadingPill) loadingPill.hidden = false;
+
+    const hw = state.hardware;
+    if (hw && hw.vramTotalBytes > 0) {
+      const pct = Math.max(8, Math.min(100, Math.round((hw.vramUsedBytes / hw.vramTotalBytes) * 100)));
+      const usedGiB = (hw.vramUsedBytes / 1024 ** 3).toFixed(1);
+      const totalGiB = Number(hw.vramTotalGiB).toFixed(1);
+      if (loadingFill) loadingFill.style.width = `${pct}%`;
+      if (loadingText) loadingText.textContent = `Loading ${usedGiB}/${totalGiB}G`;
+    } else {
+      if (loadingFill) loadingFill.style.width = '55%';
+      if (loadingText) loadingText.textContent = 'Loading VRAM…';
+    }
+    return;
+  }
+
+  if (loadingPill) loadingPill.hidden = true;
+  pill.hidden = false;
+
+  if (state.llamaOnline) {
+    if (startBtn) startBtn.hidden = true;
+    if (isProcessing) {
+      pill.className = 'status-pill processing';
+      txt.textContent = 'Processing';
+    } else {
+      pill.className = 'status-pill online';
+      txt.textContent = 'Online';
+    }
+  } else {
+    pill.className = 'status-pill offline';
+    txt.textContent = 'Offline';
+    if (startBtn) startBtn.hidden = false;
+  }
+}
+
 export async function refreshLlamaStatus() {
   try {
     const data = await api('/api/llama/status');
@@ -104,26 +237,9 @@ export async function refreshLlamaStatus() {
     state.hardware = data.hardware || state.hardware;
     state.llamaOnline = Boolean(data.online);
 
-    const pill = el('llama-status-pill');
-    const txt = el('llama-status-text');
-    const startBtn = el('llama-start-btn');
     const select = el('model-select');
-    const vramEl = el('hud-vram');
-
-    if (vramEl && state.hardware) {
-      if (state.hardware.vramTotalBytes > 0) {
-        const usedGiB = (state.hardware.vramUsedBytes / 1024 ** 3).toFixed(1);
-        const totalGiB = Number(state.hardware.vramTotalGiB).toFixed(1);
-        vramEl.textContent = `VRAM ${usedGiB}GB / ${totalGiB}GB`;
-      } else {
-        vramEl.textContent = `RAM ${Number(state.hardware.ramTotalGiB).toFixed(1)}GB`;
-      }
-    }
 
     if (data.online) {
-      pill.className = 'status-pill online';
-      txt.textContent = 'Online';
-      startBtn.hidden = true;
       const prev = select.value || state.settings?.defaultModel;
       select.innerHTML = '';
       for (const m of data.models) {
@@ -136,9 +252,6 @@ export async function refreshLlamaStatus() {
         select.value = prev;
       }
     } else {
-      pill.className = 'status-pill offline';
-      txt.textContent = 'Offline';
-      startBtn.hidden = false;
       const fallback = state.settings?.defaultModel || 'swift-1.5-qwen3.8-27b-48k';
       if (select.options.length === 0) {
         const opt = document.createElement('option');
@@ -147,6 +260,7 @@ export async function refreshLlamaStatus() {
         select.appendChild(opt);
       }
     }
+    renderTopbarStatus();
     updateActiveModelLabels();
   } catch {
     // Ignore transient poll errors
@@ -290,6 +404,7 @@ async function compactActiveBranch() {
   if (ancestorMsgs.length === 0) return;
 
   state.isCompacting = true;
+  renderTopbarStatus();
   updateBranchIndicator();
   try {
     const model = el('model-select').value || state.graph.model || state.settings.defaultModel;
@@ -338,6 +453,7 @@ async function compactActiveBranch() {
     alert(`Compaction failed: ${err.message}`);
   } finally {
     state.isCompacting = false;
+    renderTopbarStatus();
     updateBranchIndicator();
   }
 }
@@ -395,11 +511,15 @@ export async function sendPrompt(overrideText) {
   });
 
   renderCanvasNodes();
+  if (state.settings?.autoOrganiseOnChange) {
+    await organiseCurrentCanvas({ isAuto: true, persist: false });
+  }
   focusNodeInView(reasoningNode.id);
 
   el('send-btn').hidden = true;
   el('stop-btn').hidden = false;
   state.abortController = new AbortController();
+  renderTopbarStatus();
 
   let lastSidecarSyncAt = 0;
   let lastArtifactSignature = '';
@@ -541,6 +661,9 @@ export async function sendPrompt(overrideText) {
     delete reasoningNode.data._streaming;
     updateSingleNode(reasoningNode.id);
     syncSidecars(true);
+    if (state.settings?.autoOrganiseOnChange) {
+      await organiseCurrentCanvas({ isAuto: true, persist: false });
+    }
     await saveCurrentGraph();
     await refreshLlamaStatus();
   } catch (err) {
@@ -556,6 +679,7 @@ export async function sendPrompt(overrideText) {
     el('send-btn').hidden = false;
     el('stop-btn').hidden = true;
     state.abortController = null;
+    renderTopbarStatus();
     updateBranchIndicator();
   }
 }
@@ -566,24 +690,84 @@ export function bindHudEvents() {
     updateActiveModelLabels();
     const match = state.models.find((m) => m.id === chosen);
     if (match && match.status?.value !== 'loaded') {
-      el('llama-status-text').textContent = 'Loading...';
+      state.isModelLoading = true;
+      renderTopbarStatus();
+      const pollId = setInterval(refreshLlamaStatus, 450);
       try {
         await api('/api/llama/load', { method: 'POST', body: JSON.stringify({ model: chosen }) });
-        await refreshLlamaStatus();
       } catch (err) {
         alert(`Could not load ${chosen}: ${err.message}`);
+      } finally {
+        clearInterval(pollId);
+        state.isModelLoading = false;
         await refreshLlamaStatus();
       }
     }
   };
 
   el('llama-start-btn').onclick = async () => {
-    el('llama-status-text').textContent = 'Starting...';
-    await api('/api/llama/control', { method: 'POST', body: JSON.stringify({ action: 'start' }) });
-    setTimeout(refreshLlamaStatus, 3000);
+    state.isModelLoading = true;
+    renderTopbarStatus();
+    const pollId = setInterval(refreshLlamaStatus, 500);
+    try {
+      await api('/api/llama/control', { method: 'POST', body: JSON.stringify({ action: 'start' }) });
+      for (let i = 0; i < 12; i++) {
+        await new Promise((r) => setTimeout(r, 700));
+        await refreshLlamaStatus();
+        if (state.llamaOnline && !(state.models || []).some((m) => m.status?.value === 'loading')) break;
+      }
+    } finally {
+      clearInterval(pollId);
+      state.isModelLoading = false;
+      await refreshLlamaStatus();
+    }
   };
 
   el('clear-branch-btn').onclick = () => selectNode(null);
+
+  el('organise-now-btn')?.addEventListener('click', () => {
+    organiseCurrentCanvas({ persist: true, recentre: true });
+  });
+  el('organise-undo-btn')?.addEventListener('click', () => {
+    undoOrganiseCanvas();
+  });
+  el('organise-settings-btn')?.addEventListener('click', () => {
+    openDrawer('settings', 'canvas');
+  });
+
+  el('multi-stack-btn')?.addEventListener('click', async () => {
+    const ids = Array.from(state.selectedNodeIds);
+    if (ids.length < 2 || !state.graph) return;
+    state.layoutUndo = { chatId: state.graph.id, snapshot: captureLayoutSnapshot(state.graph) };
+    stackSelectedNodes(state.graph, ids);
+    state.selectedNodeIds.clear();
+    updateMultiSelectBar();
+    updateOrganiseControls();
+    renderCanvasNodes();
+    await saveCurrentGraph().catch(() => {});
+  });
+
+  const setCollapsedForSelected = async (collapsed) => {
+    if (!state.graph) return;
+    for (const id of state.selectedNodeIds) {
+      if (state.graph.nodes?.[id]) state.graph.nodes[id].collapsed = collapsed;
+    }
+    state.selectedNodeIds.clear();
+    updateMultiSelectBar();
+    renderCanvasNodes();
+    if (state.settings?.autoOrganiseOnChange) {
+      await organiseCurrentCanvas({ isAuto: true, persist: false });
+    }
+    await saveCurrentGraph().catch(() => {});
+  };
+
+  el('multi-collapse-btn')?.addEventListener('click', () => setCollapsedForSelected(true));
+  el('multi-expand-btn')?.addEventListener('click', () => setCollapsedForSelected(false));
+  el('multi-clear-btn')?.addEventListener('click', () => {
+    state.selectedNodeIds.clear();
+    updateMultiSelectBar();
+    applySelectionStyling();
+  });
 
   el('controls-menu-btn').onclick = (e) => {
     e.stopPropagation();
@@ -626,10 +810,6 @@ export function bindHudEvents() {
       updateControlsSummary();
     };
   }
-
-  document.querySelectorAll('.starter-card').forEach((card) => {
-    card.onclick = () => sendPrompt(card.dataset.prompt);
-  });
 
   const promptInput = el('prompt-input');
   promptInput.addEventListener('input', () => {

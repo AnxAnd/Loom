@@ -42,7 +42,9 @@ export function applyViewportTransform() {
 export function syncWires() {
   if (!state.graph) return;
   const { activeEdgeIds } = getActivePathHighlight(state.graph, state.graph.activeNodeId);
-  renderWires(state.graph, el('nodes-layer'), el('wires-svg'), activeEdgeIds);
+  renderWires(state.graph, el('nodes-layer'), el('wires-svg'), activeEdgeIds, {
+    showMutedWires: state.settings?.showMutedWires !== false,
+  });
 }
 
 export function zoomAtScreenPoint(factor, clientX, clientY) {
@@ -231,6 +233,7 @@ export function renderMinimap() {
   nodesBox.innerHTML = '';
   for (const n of Object.values(state.graph.nodes || {})) {
     const dom = layer?.querySelector(`[data-node-id="${CSS.escape(n.id)}"]`);
+    if (dom && dom.classList.contains('in-stack-buried')) continue;
     const w = dom && dom.offsetWidth > 0 ? dom.offsetWidth : (n.width || 380);
     const h = dom && dom.offsetHeight > 0 ? dom.offsetHeight : (n.height || 200);
     const div = document.createElement('div');
@@ -315,8 +318,6 @@ export function initCanvasEngine({ persistCallback }) {
       e.target.closest?.('.canvas-empty-state') === null && !e.target.closest?.('.canvas-node');
 
     if (e.button === 1 || (e.button === 0 && (spaceDown || isEmptyCanvas))) {
-      // Ignore clicks on starter cards in empty state
-      if (e.target.closest?.('.starter-card')) return;
       e.preventDefault();
       const vp = getViewport();
       panDrag = {
@@ -430,14 +431,23 @@ export function attachNodeDrag(headerEl, node, { onSelect, onMoved }) {
   headerEl.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || spaceDown || e.target.closest('button')) return;
     e.stopPropagation();
-    onSelect?.(node.id);
+    onSelect?.(node.id, e);
+    if (e.shiftKey) return;
     const vp = getViewport();
+    const layer = el('nodes-layer');
+    const stackMembers = node.stackId
+      ? Object.values(state.graph?.nodes || {}).filter((n) => n.stackId === node.stackId)
+      : [node];
+    const items = stackMembers.map((m) => {
+      const card = layer?.querySelector(`[data-node-id="${CSS.escape(m.id)}"]`);
+      card?.classList.add('dragging');
+      return { node: m, card, origX: m.x || 0, origY: m.y || 0 };
+    });
     drag = {
       pointerId: e.pointerId,
       startX: e.clientX,
       startY: e.clientY,
-      origX: node.x || 0,
-      origY: node.y || 0,
+      items,
       zoom: vp.zoom,
       moved: false,
     };
@@ -446,15 +456,16 @@ export function attachNodeDrag(headerEl, node, { onSelect, onMoved }) {
 
   headerEl.addEventListener('pointermove', (e) => {
     if (!drag || e.pointerId !== drag.pointerId) return;
-    const dx = (e.clientX - drag.startX) / drag.zoom;
-    const dy = (e.clientY - drag.startY) / drag.zoom;
+    const dx = Math.round((e.clientX - drag.startX) / drag.zoom);
+    const dy = Math.round((e.clientY - drag.startY) / drag.zoom);
     if (Math.abs(dx) > 2 || Math.abs(dy) > 2) drag.moved = true;
-    node.x = Math.round(drag.origX + dx);
-    node.y = Math.round(drag.origY + dy);
-    const card = headerEl.closest('.canvas-node');
-    if (card) {
-      card.style.left = `${node.x}px`;
-      card.style.top = `${node.y}px`;
+    for (const item of drag.items) {
+      item.node.x = Math.round(item.origX + dx);
+      item.node.y = Math.round(item.origY + dy);
+      if (item.card) {
+        item.card.style.left = `${item.node.x}px`;
+        item.card.style.top = `${item.node.y}px`;
+      }
     }
     syncWires();
     renderMinimap();
@@ -466,6 +477,9 @@ export function attachNodeDrag(headerEl, node, { onSelect, onMoved }) {
       headerEl.releasePointerCapture(e.pointerId);
     } catch {
       // Ignore
+    }
+    for (const item of drag.items) {
+      item.card?.classList.remove('dragging');
     }
     const didMove = drag.moved;
     drag = null;
