@@ -52,9 +52,19 @@ function sendJson(res, status, data) {
   res.end(JSON.stringify(data));
 }
 
-async function readBody(req) {
+async function readBody(req, maxBytes = 2 * 1024 * 1024) {
   const chunks = [];
-  for await (const chunk of req) chunks.push(chunk);
+  let totalBytes = 0;
+  for await (const chunk of req) {
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    totalBytes += buf.length;
+    if (totalBytes > maxBytes) {
+      const err = new Error(`Request body exceeds limit of ${maxBytes} bytes.`);
+      err.statusCode = 413;
+      throw err;
+    }
+    chunks.push(buf);
+  }
   const raw = Buffer.concat(chunks).toString('utf8');
   return raw ? JSON.parse(raw) : {};
 }
@@ -137,7 +147,10 @@ const server = http.createServer(async (req, res) => {
   const pathname = reqUrl.pathname;
 
   try {
-    // Vendor assets for offline Markdown + syntax highlighting
+    // Shared and vendor assets for offline Markdown, syntax highlighting, and diagrams
+    if (pathname === '/shared/dag.mjs') {
+      return await serveFile(res, path.join(__dirname, 'lib/dag.mjs'));
+    }
     if (pathname === '/vendor/marked.esm.js') {
       return await serveFile(res, path.join(__dirname, 'node_modules/marked/lib/marked.esm.js'));
     }
@@ -146,6 +159,9 @@ const server = http.createServer(async (req, res) => {
     }
     if (pathname === '/vendor/github-dark.min.css') {
       return await serveFile(res, path.join(__dirname, 'node_modules/@highlightjs/cdn-assets/styles/github-dark.min.css'));
+    }
+    if (pathname === '/vendor/mermaid.min.js') {
+      return await serveFile(res, path.join(__dirname, 'node_modules/mermaid/dist/mermaid.min.js'));
     }
 
     // API routes
@@ -273,7 +289,10 @@ const server = http.createServer(async (req, res) => {
       if (!id) return sendJson(res, 400, { error: 'Invalid folder ID' });
 
       if (action === 'summarise' && req.method === 'POST') {
-        const body = await readBody(req).catch(() => ({}));
+        const body = await readBody(req).catch((err) => {
+          if (err?.statusCode === 413) throw err;
+          return {};
+        });
         const settings = await readSettings();
         const result = await summariseFolder({
           settings,
@@ -337,7 +356,7 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { ...dag, _convertedFromLegacy: wasLegacy });
       }
       if (req.method === 'PUT') {
-        const body = await readBody(req);
+        const body = await readBody(req, 40 * 1024 * 1024);
         const payload = { ...body, id, updatedAt: Date.now() };
         delete payload._convertedFromLegacy;
         await fs.writeFile(chatPath, JSON.stringify(payload, null, 2), 'utf8');
@@ -398,7 +417,10 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === '/api/mcp/reconnect' && req.method === 'POST') {
-      const body = await readBody(req).catch(() => ({}));
+      const body = await readBody(req).catch((err) => {
+        if (err?.statusCode === 413) throw err;
+        return {};
+      });
       return sendJson(res, 200, await mcpManager.reconnect(body?.name));
     }
 
@@ -431,7 +453,7 @@ const server = http.createServer(async (req, res) => {
 
     // Document attachment text extraction
     if (pathname === '/api/attachments/extract' && req.method === 'POST') {
-      const body = await readBody(req);
+      const body = await readBody(req, 40 * 1024 * 1024);
       const doc = await extractDocumentAttachment(body);
       return sendJson(res, 200, { attachment: doc });
     }
@@ -489,17 +511,23 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    if (pathname === '/favicon.ico' && req.method === 'GET') {
+      res.writeHead(204);
+      return res.end();
+    }
+
     // Static UI files
     let relPath = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
     const resolvedStatic = path.resolve(PUBLIC_DIR, relPath);
-    if (!resolvedStatic.startsWith(PUBLIC_DIR)) {
+    if (resolvedStatic !== PUBLIC_DIR && !resolvedStatic.startsWith(PUBLIC_DIR + path.sep)) {
       res.writeHead(403);
       return res.end('Forbidden');
     }
     return await serveFile(res, resolvedStatic);
   } catch (err) {
     if (!res.headersSent) {
-      return sendJson(res, 500, { error: err?.message || String(err) });
+      const status = err?.statusCode || (err?.code === 'ENOENT' ? 404 : 500);
+      return sendJson(res, status, { error: err?.message || String(err) });
     }
   }
 });

@@ -147,11 +147,125 @@ export function buildArtifactSrcdoc(art) {
   }
 
   if (type === 'mermaid') {
+    const origin =
+      typeof window !== 'undefined' &&
+      window.location?.origin &&
+      window.location.origin !== 'null'
+        ? window.location.origin
+        : '';
+    const mermaidSrc = `${escapeHtml(origin)}/vendor/mermaid.min.js`;
     return `<!DOCTYPE html><html><head><meta charset="UTF-8" /><style>
-      html,body{margin:0;width:100%;height:100%;background:#101216;color:#F5F6F7;font-family:ui-monospace,Menlo,monospace;padding:16px;box-sizing:border-box;overflow:auto;}
-      .tag{font-size:11px;color:#8E95A2;margin-bottom:8px;letter-spacing:0.06em;}
-      pre{margin:0;white-space:pre-wrap;font-size:12.5px;line-height:1.5;}
-    </style></head><body><div class="tag">[ MERMAID DIAGRAM SOURCE ]</div><pre>${escapeHtml(content)}</pre></body></html>`;
+      html,body{margin:0;width:100%;height:100%;background:#101216;color:#F5F6F7;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;box-sizing:border-box;overflow:hidden;}
+      .mermaid-shell{position:relative;width:100%;height:100%;display:flex;flex-direction:column;background:#101216;}
+      .mermaid-toolbar{position:absolute;top:10px;right:12px;z-index:10;display:flex;align-items:center;gap:8px;}
+      .mermaid-toggle{appearance:none;background:rgba(24,27,34,0.88);color:#C4C9D4;border:1px solid #2A303C;border-radius:6px;padding:4px 10px;font-size:11px;font-weight:500;letter-spacing:0.03em;cursor:pointer;backdrop-filter:blur(6px);}
+      .mermaid-toggle:hover{color:#F5F6F7;border-color:#4A5568;background:#1F242D;}
+      .mermaid-stage{flex:1;width:100%;height:100%;overflow:auto;display:flex;padding:24px;box-sizing:border-box;}
+      .mermaid-stage[hidden]{display:none;}
+      .mermaid-stage svg{margin:auto;max-width:100%;height:auto;display:block;}
+      .mermaid-fallback{flex:1;width:100%;height:100%;overflow:auto;padding:16px;box-sizing:border-box;display:flex;flex-direction:column;gap:10px;}
+      .mermaid-fallback[hidden]{display:none;}
+      .mermaid-error{padding:8px 12px;border-radius:6px;background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.35);color:#FCA5A5;font-family:ui-monospace,Menlo,monospace;font-size:11.5px;line-height:1.4;white-space:pre-wrap;}
+      .mermaid-error[hidden]{display:none;}
+      .mermaid-tag{font-family:ui-monospace,Menlo,monospace;font-size:11px;color:#8E95A2;letter-spacing:0.06em;}
+      pre.mermaid{margin:0;white-space:pre-wrap;word-break:break-word;font-family:ui-monospace,Menlo,monospace;font-size:12.5px;line-height:1.5;color:#E5E7EB;}
+    </style></head><body>
+      <div class="mermaid-shell">
+        <div class="mermaid-toolbar">
+          <button type="button" class="mermaid-toggle" id="mermaid-toggle" hidden>View source</button>
+        </div>
+        <div class="mermaid-stage" id="mermaid-stage" hidden></div>
+        <div class="mermaid-fallback" id="mermaid-fallback">
+          <div class="mermaid-error" id="mermaid-error" hidden></div>
+          <div class="mermaid-tag">[ MERMAID DIAGRAM SOURCE ]</div>
+          <pre class="mermaid" id="mermaid-source">${escapeHtml(content)}</pre>
+        </div>
+      </div>
+      <script src="${mermaidSrc}" onerror="window.__loomMermaidLoadError = true;"><\/script>
+      <script>
+      (function () {
+        var stage = document.getElementById('mermaid-stage');
+        var fallback = document.getElementById('mermaid-fallback');
+        var sourceEl = document.getElementById('mermaid-source');
+        var errorEl = document.getElementById('mermaid-error');
+        var toggleBtn = document.getElementById('mermaid-toggle');
+        var source = sourceEl ? sourceEl.textContent : '';
+        var showingSource = true;
+
+        function setView(showSource) {
+          showingSource = showSource;
+          if (fallback) fallback.hidden = !showSource;
+          if (stage) stage.hidden = showSource;
+          if (toggleBtn) toggleBtn.textContent = showSource ? 'View diagram' : 'View source';
+        }
+
+        function showError(msg) {
+          if (errorEl) {
+            errorEl.textContent = msg;
+            errorEl.hidden = false;
+          }
+          if (toggleBtn) toggleBtn.hidden = true;
+          setView(true);
+        }
+
+        if (toggleBtn) {
+          toggleBtn.addEventListener('click', function () {
+            setView(!showingSource);
+          });
+        }
+
+        if (!source.trim()) {
+          return;
+        }
+
+        if (window.__loomMermaidLoadError || typeof window.mermaid === 'undefined') {
+          showError('Mermaid renderer unavailable offline; showing diagram source.');
+          return;
+        }
+
+        try {
+          window.mermaid.initialize({
+            startOnLoad: false,
+            theme: 'dark',
+            securityLevel: 'strict'
+          });
+        } catch (initErr) {
+          showError('Mermaid initialisation failed: ' + (initErr && initErr.message ? initErr.message : String(initErr)));
+          return;
+        }
+
+        Promise.resolve()
+          .then(function () {
+            return typeof window.mermaid.parse === 'function'
+              ? window.mermaid.parse(source)
+              : true;
+          })
+          .then(function () {
+            return window.mermaid.render('mermaid-diagram', source);
+          })
+          .then(function (result) {
+            if (!result || !result.svg) {
+              throw new Error('Empty SVG returned from Mermaid.');
+            }
+            if (stage) {
+              stage.innerHTML = result.svg;
+              if (typeof result.bindFunctions === 'function') {
+                result.bindFunctions(stage);
+              }
+            }
+            if (errorEl) errorEl.hidden = true;
+            if (toggleBtn) toggleBtn.hidden = false;
+            setView(false);
+          })
+          .catch(function (err) {
+            var stray = document.getElementById('dmermaid-diagram');
+            if (stray && stray.parentNode) stray.parentNode.removeChild(stray);
+            var msg = err && err.message ? err.message : String(err || 'Unable to parse Mermaid diagram');
+            showError('Mermaid parse error (showing source): ' + msg);
+          });
+      })();
+      <\/script>
+    </body></html>`;
   }
 
   return injectHtmlShim(content);

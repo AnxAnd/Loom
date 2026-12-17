@@ -45,11 +45,13 @@ export function updateOrganiseControls() {
   if (undoBtn) {
     undoBtn.hidden = !(state.layoutUndo && state.layoutUndo.chatId === state.graph?.id);
   }
-  const nowBtn = el('organise-now-btn');
-  if (nowBtn) {
-    const mode = state.settings?.canvasLayoutMode || 'tidy_tree';
-    const label = LAYOUT_LABELS[mode] || 'Tidy Tree';
-    nowBtn.title = `Organise canvas using ${label} (Ctrl + Shift + L)`;
+  for (const btnId of ['organise-now-btn', 'compact-organise-btn']) {
+    const nowBtn = el(btnId);
+    if (nowBtn) {
+      const mode = state.settings?.canvasLayoutMode || 'tidy_tree';
+      const label = LAYOUT_LABELS[mode] || 'Tidy Tree';
+      nowBtn.title = `Organise canvas using ${label} (Ctrl + Shift + L)`;
+    }
   }
 }
 
@@ -87,7 +89,7 @@ export async function organiseCurrentCanvas({ persist = true, recentre = false, 
     requestAnimationFrame(() => recentreCanvas());
   }
   if (persist) {
-    await saveCurrentGraph().catch(() => {});
+    await saveCurrentGraph({ refreshList: false }).catch(() => {});
   }
 }
 
@@ -97,16 +99,18 @@ export async function undoOrganiseCanvas() {
   state.layoutUndo = null;
   updateOrganiseControls();
   renderCanvasNodes();
-  await saveCurrentGraph().catch(() => {});
+  await saveCurrentGraph({ refreshList: false }).catch(() => {});
 }
 
-export async function saveCurrentGraph() {
+export async function saveCurrentGraph({ refreshList = true } = {}) {
   if (!state.graph) return;
   await api(`/api/chats/${state.graph.id}`, {
     method: 'PUT',
     body: JSON.stringify(state.graph),
   });
-  await refreshChatList();
+  if (refreshList) {
+    await refreshChatList();
+  }
 }
 
 export function updateActiveModelLabels() {
@@ -728,6 +732,9 @@ export function bindHudEvents() {
   el('organise-now-btn')?.addEventListener('click', () => {
     organiseCurrentCanvas({ persist: true, recentre: true });
   });
+  el('compact-organise-btn')?.addEventListener('click', () => {
+    organiseCurrentCanvas({ persist: true, recentre: true });
+  });
   el('organise-undo-btn')?.addEventListener('click', () => {
     undoOrganiseCanvas();
   });
@@ -744,7 +751,7 @@ export function bindHudEvents() {
     updateMultiSelectBar();
     updateOrganiseControls();
     renderCanvasNodes();
-    await saveCurrentGraph().catch(() => {});
+    await saveCurrentGraph({ refreshList: false }).catch(() => {});
   });
 
   const setCollapsedForSelected = async (collapsed) => {
@@ -758,7 +765,7 @@ export function bindHudEvents() {
     if (state.settings?.autoOrganiseOnChange) {
       await organiseCurrentCanvas({ isAuto: true, persist: false });
     }
-    await saveCurrentGraph().catch(() => {});
+    await saveCurrentGraph({ refreshList: false }).catch(() => {});
   };
 
   el('multi-collapse-btn')?.addEventListener('click', () => setCollapsedForSelected(true));

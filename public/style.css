@@ -646,6 +646,16 @@ html, body {
   color: var(--ink);
 }
 
+.compact-organise-btn {
+  display: none;
+}
+
+@media (max-width: 1100px) {
+  .compact-organise-btn {
+    display: inline-flex;
+  }
+}
+
 .branch-dot {
   width: 6px;
   height: 6px;

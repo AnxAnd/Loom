@@ -1,25 +1,36 @@
-import { extractArtifactsFromText } from './artifacts.js';
+import {
+  extractTouchedFilesFromToolEvents,
+  isDagChat,
+  convertLegacyChatToDag,
+  ensureDagChat,
+  getParentId,
+  getChildrenIds,
+  getEffectiveContextParentId,
+  resolveAncestorChainIds,
+  resolveAncestorMessages as resolveDagAncestorMessages,
+  getActivePathHighlight,
+  getSubtreeIds,
+  pruneSubtree,
+} from '/shared/dag.mjs';
 
-export function extractTouchedFilesFromToolEvents(toolEvents) {
-  const touched = [];
-  const seen = new Map();
-  for (const te of toolEvents || []) {
-    const name = te?.name || '';
-    const args = te?.args || {};
-    if (['read_file', 'write_file', 'append_file', 'edit_file', 'list_files'].includes(name)) {
-      const filePath = args.path || '.';
-      if (!seen.has(filePath)) {
-        const entry = { path: filePath, action: name, isError: Boolean(te.isError) };
-        seen.set(filePath, entry);
-        touched.push(entry);
-      } else {
-        const existing = seen.get(filePath);
-        existing.action = name;
-        existing.isError = Boolean(te.isError);
-      }
-    }
-  }
-  return touched;
+export {
+  extractTouchedFilesFromToolEvents,
+  isDagChat,
+  isDagChat as isDagGraph,
+  convertLegacyChatToDag,
+  ensureDagChat,
+  ensureDagChat as ensureDagGraph,
+  getParentId,
+  getChildrenIds,
+  getEffectiveContextParentId,
+  resolveAncestorChainIds,
+  getActivePathHighlight,
+  getSubtreeIds,
+  pruneSubtree,
+};
+
+export function resolveAncestorMessages(graph, targetNodeId = null) {
+  return resolveDagAncestorMessages(graph, targetNodeId, { fallbackToLast: false });
 }
 
 export function createEmptyGraph({ id = null, title = 'New Canvas', folderId = null, model = '' } = {}) {
@@ -36,326 +47,12 @@ export function createEmptyGraph({ id = null, title = 'New Canvas', folderId = n
   };
 }
 
-export function isDagGraph(raw) {
-  return Boolean(raw && typeof raw === 'object' && raw.nodes && !Array.isArray(raw.nodes) && Array.isArray(raw.edges));
-}
-
-export function convertLegacyChatToDag(raw) {
-  const graph = createEmptyGraph({
-    id: raw?.id,
-    title: raw?.title || 'New Canvas',
-    folderId: raw?.folderId || null,
-    model: raw?.model || '',
-  });
-  graph.updatedAt = raw?.updatedAt || Date.now();
-  const messages = Array.isArray(raw?.messages) ? raw.messages : [];
-
-  let prevAnchorId = null;
-  let cursorX = 80;
-  const baseY = 120;
-  let seq = 1;
-
-  const link = (from, to) => {
-    graph.edges.push({
-      id: `edge_${from}_${to}`,
-      from,
-      to,
-      fromPort: 'right',
-      toPort: 'left',
-    });
-  };
-
-  for (let i = 0; i < messages.length; i++) {
-    const msg = messages[i];
-    if (!msg) continue;
-
-    if (msg.isCompactionSummary) {
-      const nodeId = `node_sum_${i + 1}`;
-      graph.nodes[nodeId] = {
-        id: nodeId,
-        type: 'reasoning',
-        subtype: 'compaction_summary',
-        index: seq++,
-        x: cursorX,
-        y: baseY + 40,
-        width: 440,
-        createdAt: graph.updatedAt,
-        data: {
-          content: msg.content || '',
-          reasoning: '',
-          toolEvents: [],
-          speedText: `${msg.compactedCount || 0} messages summarised`,
-          isCompactionSummary: true,
-          compactedCount: msg.compactedCount || 0,
-        },
-      };
-      if (prevAnchorId) link(prevAnchorId, nodeId);
-      prevAnchorId = nodeId;
-      cursorX += 520;
-      continue;
-    }
-
-    if (msg.role === 'user') {
-      const nodeId = `node_p_${i + 1}`;
-      graph.nodes[nodeId] = {
-        id: nodeId,
-        type: 'prompt',
-        subtype: 'task_definition',
-        index: seq++,
-        x: cursorX,
-        y: baseY,
-        width: 340,
-        createdAt: graph.updatedAt,
-        data: {
-          content: msg.content || '',
-          images: Array.isArray(msg.images) ? msg.images : [],
-          skills: [],
-        },
-      };
-      if (prevAnchorId) link(prevAnchorId, nodeId);
-      prevAnchorId = nodeId;
-      cursorX += 420;
-      continue;
-    }
-
-    if (msg.role === 'assistant') {
-      const rId = `node_r_${i + 1}`;
-      const toolEvents = Array.isArray(msg.toolEvents) ? msg.toolEvents : [];
-      graph.nodes[rId] = {
-        id: rId,
-        type: 'reasoning',
-        subtype: 'tool_trace',
-        index: seq++,
-        x: cursorX,
-        y: baseY + 60,
-        width: 440,
-        createdAt: graph.updatedAt,
-        data: {
-          content: msg.content || '',
-          reasoning: msg.reasoning || '',
-          toolEvents,
-          speedText: msg.speedText || '',
-          thinkingLevel: 'legacy',
-        },
-      };
-      if (prevAnchorId) link(prevAnchorId, rId);
-
-      const touchedFiles = extractTouchedFilesFromToolEvents(toolEvents);
-      const artifacts = extractArtifactsFromText(msg.content || '');
-      let sidecarOffsetY = 0;
-
-      if (touchedFiles.length > 0) {
-        const fId = `node_f_${i + 1}`;
-        graph.nodes[fId] = {
-          id: fId,
-          type: 'workspace_tree',
-          subtype: 'file_tree',
-          index: seq++,
-          x: cursorX + 520,
-          y: baseY + sidecarOffsetY,
-          width: 400,
-          createdAt: graph.updatedAt,
-          data: {
-            touchedFiles,
-            activePath: touchedFiles[touchedFiles.length - 1]?.path || null,
-          },
-        };
-        link(rId, fId);
-        sidecarOffsetY += 340;
-      }
-
-      artifacts.forEach((art, aIdx) => {
-        const aId = `node_a_${i + 1}_${aIdx + 1}`;
-        graph.nodes[aId] = {
-          id: aId,
-          type: 'artifact',
-          subtype: art.type || 'html',
-          index: seq++,
-          x: cursorX + 520,
-          y: baseY + sidecarOffsetY,
-          width: 480,
-          height: 380,
-          createdAt: graph.updatedAt,
-          data: {
-            title: art.title,
-            type: art.type,
-            content: art.content,
-            incomplete: art.incomplete,
-          },
-        };
-        link(rId, aId);
-        sidecarOffsetY += 430;
-      });
-
-      prevAnchorId = rId;
-      cursorX += touchedFiles.length > 0 || artifacts.length > 0 ? 1040 : 520;
-    }
-  }
-
-  graph.activeNodeId = prevAnchorId;
-  return graph;
-}
-
-export function ensureDagGraph(raw) {
-  if (isDagGraph(raw)) {
-    return {
-      ...raw,
-      viewport: raw.viewport || { x: 80, y: 120, zoom: 1 },
-      activeNodeId: raw.activeNodeId || null,
-      nodes: raw.nodes || {},
-      edges: Array.isArray(raw.edges) ? raw.edges : [],
-    };
-  }
-  return convertLegacyChatToDag(raw);
-}
-
 export function getNextNodeIndex(graph) {
   let max = 0;
   for (const n of Object.values(graph?.nodes || {})) {
     if (typeof n.index === 'number' && n.index > max) max = n.index;
   }
   return max + 1;
-}
-
-export function getParentId(graph, nodeId) {
-  const edge = (graph?.edges || []).find((e) => e.to === nodeId);
-  return edge ? edge.from : null;
-}
-
-export function getChildrenIds(graph, nodeId) {
-  return (graph?.edges || []).filter((e) => e.from === nodeId).map((e) => e.to);
-}
-
-export function getEffectiveContextParentId(graph, nodeId) {
-  if (!nodeId || !graph?.nodes?.[nodeId]) return null;
-  let cur = nodeId;
-  const guard = new Set();
-  while (cur && graph.nodes[cur] && !guard.has(cur)) {
-    guard.add(cur);
-    const n = graph.nodes[cur];
-    if (n.type === 'prompt' || n.type === 'reasoning') return cur;
-    cur = getParentId(graph, cur);
-  }
-  return null;
-}
-
-export function resolveAncestorChainIds(graph, startNodeId) {
-  const nodes = graph?.nodes || {};
-  if (!startNodeId || !nodes[startNodeId]) return [];
-
-  const chain = [];
-  const visited = new Set();
-  let cur = startNodeId;
-  while (cur && nodes[cur] && !visited.has(cur)) {
-    visited.add(cur);
-    chain.push(cur);
-    cur = getParentId(graph, cur);
-  }
-  chain.reverse();
-  return chain;
-}
-
-export function getActivePathHighlight(graph, activeNodeId) {
-  const activeNodeIds = new Set();
-  const activeEdgeIds = new Set();
-  if (!graph || !activeNodeId || !graph.nodes?.[activeNodeId]) {
-    return { activeNodeIds, activeEdgeIds };
-  }
-
-  const chain = resolveAncestorChainIds(graph, activeNodeId);
-  for (const nid of chain) activeNodeIds.add(nid);
-
-  // Also highlight direct workspace_tree / artifact sidecars of the active reasoning node
-  const tailId = getEffectiveContextParentId(graph, activeNodeId);
-  if (tailId && graph.nodes[tailId]?.type === 'reasoning') {
-    for (const childId of getChildrenIds(graph, tailId)) {
-      const child = graph.nodes[childId];
-      if (child && (child.type === 'workspace_tree' || child.type === 'artifact')) {
-        activeNodeIds.add(childId);
-      }
-    }
-  }
-
-  for (const edge of graph.edges || []) {
-    if (activeNodeIds.has(edge.from) && activeNodeIds.has(edge.to)) {
-      activeEdgeIds.add(edge.id);
-    }
-  }
-  return { activeNodeIds, activeEdgeIds };
-}
-
-export function resolveAncestorMessages(graph, targetNodeId = null) {
-  const effectiveTarget = targetNodeId && graph?.nodes?.[targetNodeId]
-    ? targetNodeId
-    : graph?.activeNodeId || null;
-  if (!effectiveTarget) return [];
-
-  const chainIds = resolveAncestorChainIds(graph, effectiveTarget);
-  const messages = [];
-  for (const nid of chainIds) {
-    const node = graph.nodes[nid];
-    if (!node) continue;
-    if (node.type === 'prompt') {
-      messages.push({
-        role: 'user',
-        content: node.data?.content || '',
-        images: Array.isArray(node.data?.images) ? node.data.images : [],
-        attachments: Array.isArray(node.data?.attachments) ? node.data.attachments : [],
-      });
-    } else if (node.type === 'reasoning') {
-      if (node.data?._streaming) continue;
-      if (node.data?.isCompactionSummary) {
-        messages.push({
-          role: 'assistant',
-          isCompactionSummary: true,
-          compactedCount: node.data.compactedCount || 0,
-          content: node.data.content || '',
-        });
-      } else {
-        messages.push({
-          role: 'assistant',
-          content: node.data?.content || '',
-          reasoning: node.data?.reasoning || '',
-          toolEvents: Array.isArray(node.data?.toolEvents) ? node.data.toolEvents : [],
-          speedText: node.data?.speedText || '',
-        });
-      }
-    }
-  }
-  return messages;
-}
-
-export function getSubtreeIds(graph, rootId) {
-  const result = new Set();
-  if (!graph?.nodes?.[rootId]) return result;
-  const queue = [rootId];
-  while (queue.length > 0) {
-    const cur = queue.shift();
-    if (result.has(cur)) continue;
-    result.add(cur);
-    for (const childId of getChildrenIds(graph, cur)) {
-      if (!result.has(childId)) queue.push(childId);
-    }
-  }
-  return result;
-}
-
-export function pruneSubtree(graph, rootId) {
-  if (!graph?.nodes?.[rootId]) return { removedIds: [] };
-  const parentId = getParentId(graph, rootId);
-  const toRemove = getSubtreeIds(graph, rootId);
-
-  for (const id of toRemove) {
-    delete graph.nodes[id];
-  }
-  graph.edges = (graph.edges || []).filter(
-    (e) => !toRemove.has(e.from) && !toRemove.has(e.to)
-  );
-
-  if (toRemove.has(graph.activeNodeId)) {
-    graph.activeNodeId = parentId && graph.nodes[parentId] ? parentId : Object.keys(graph.nodes)[0] || null;
-  }
-  return { removedIds: Array.from(toRemove), nextActiveId: graph.activeNodeId };
 }
 
 function estimateNodeBox(node) {

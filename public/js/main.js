@@ -45,7 +45,7 @@ async function init() {
   configureNodes({
     onSelectionChanged: updateBranchIndicator,
     onGraphChanged: updateBranchIndicator,
-    onPersistGraph: () => saveCurrentGraph(),
+    onPersistGraph: (opts) => saveCurrentGraph(opts),
     onNodeLayoutChanged: () => organiseCurrentCanvas({ isAuto: true, persist: false }),
     onMultiSelectChanged: updateMultiSelectBar,
   });
@@ -67,7 +67,7 @@ async function init() {
   initCanvasEngine({
     persistCallback: () => {
       if (Object.keys(state.graph?.nodes || {}).length > 0) {
-        return saveCurrentGraph();
+        return saveCurrentGraph({ refreshList: false });
       }
       return Promise.resolve();
     },

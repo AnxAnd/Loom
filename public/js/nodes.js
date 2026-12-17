@@ -7,7 +7,7 @@ import {
   sanitiseArtifactContent,
 } from './artifacts.js';
 import { attachNodeDrag, focusNodeInView, renderMinimap, schedulePersistViewport, syncWires } from './canvas.js';
-import { getActivePathHighlight, getSubtreeIds, pruneSubtree } from './graph.js';
+import { getActivePathHighlight, getChildrenIds, getSubtreeIds, pruneSubtree } from './graph.js';
 import {
   cycleStackCard,
   fanOutStack,
@@ -45,7 +45,7 @@ function createHeaderActions(node, { allowBranch = true, extraButtons = [] } = {
     node.collapsed = !node.collapsed;
     updateSingleNode(node.id);
     nodeCallbacks.onNodeLayoutChanged?.();
-    await nodeCallbacks.onPersistGraph?.();
+    await nodeCallbacks.onPersistGraph?.({ refreshList: false });
   };
   wrap.appendChild(collapseBtn);
 
@@ -232,9 +232,14 @@ function renderReasoningBody(node, bodyEl) {
         : `Artifact → ${art.title} (${art.type})`;
       chip.onclick = (e) => {
         e.stopPropagation();
-        const linked = Object.values(state.graph?.nodes || {}).find(
-          (n) => n.type === 'artifact' && n.data?.title === art.title
-        );
+        const childNodes = getChildrenIds(state.graph, node.id)
+          .map((id) => state.graph?.nodes?.[id])
+          .filter(Boolean);
+        const linked =
+          childNodes.find((n) => n.type === 'artifact' && n.data?.title === art.title) ||
+          Object.values(state.graph?.nodes || {}).find(
+            (n) => n.type === 'artifact' && n.data?.title === art.title
+          );
         if (linked) {
           selectNode(linked.id);
           focusNodeInView(linked.id);
@@ -574,14 +579,14 @@ function buildStackDeckBar(group) {
     if (cycleStackCard(state.graph, group.stackId, -1)) {
       renderCanvasNodes();
       nodeCallbacks.onGraphChanged?.();
-      await nodeCallbacks.onPersistGraph?.();
+      await nodeCallbacks.onPersistGraph?.({ refreshList: false });
     }
   });
   const nextBtn = makeActionBtn('▶', 'Next card in stack', async () => {
     if (cycleStackCard(state.graph, group.stackId, 1)) {
       renderCanvasNodes();
       nodeCallbacks.onGraphChanged?.();
-      await nodeCallbacks.onPersistGraph?.();
+      await nodeCallbacks.onPersistGraph?.({ refreshList: false });
     }
   });
   const fanBtn = makeActionBtn('Fan Out', 'Unstack these cards onto the canvas', async () => {
@@ -589,7 +594,7 @@ function buildStackDeckBar(group) {
     if (fanOutStack(state.graph, group.stackId, measured)) {
       renderCanvasNodes();
       nodeCallbacks.onGraphChanged?.();
-      await nodeCallbacks.onPersistGraph?.();
+      await nodeCallbacks.onPersistGraph?.({ refreshList: false });
     }
   });
 
@@ -648,7 +653,7 @@ function buildNodeElement(node, stackGroup = null) {
       if (setStackActiveCard(state.graph, stackGroup.stackId, node.id)) {
         renderCanvasNodes();
         nodeCallbacks.onGraphChanged?.();
-        nodeCallbacks.onPersistGraph?.();
+        nodeCallbacks.onPersistGraph?.({ refreshList: false });
       }
       return;
     }
@@ -754,7 +759,7 @@ function buildNodeElement(node, stackGroup = null) {
 
   attachNodeDrag(header, node, {
     onSelect: (id, ev) => handleNodePointerDown({ id }, ev || {}),
-    onMoved: () => nodeCallbacks.onPersistGraph?.(),
+    onMoved: () => nodeCallbacks.onPersistGraph?.({ refreshList: false }),
   });
 
   return card;
