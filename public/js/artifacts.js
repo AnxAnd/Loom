@@ -125,7 +125,24 @@ export function extractArtifactsFromText(text) {
   return found;
 }
 
-function injectHtmlShim(html) {
+function getLocalOrigin() {
+  return typeof window !== 'undefined' &&
+    window.location?.origin &&
+    window.location.origin !== 'null'
+    ? window.location.origin
+    : '';
+}
+
+function rewriteOfflineMermaidScripts(html) {
+  const localSrc = `${escapeHtml(getLocalOrigin())}/vendor/mermaid.min.js`;
+  return html.replace(/<script\b([^>]*?)src=(["'])(https?:\/\/(?:cdn\.jsdelivr\.net|unpkg\.com|cdnjs\.cloudflare\.com)\/[^"']*mermaid[^"']*)\2([^>]*)>/gi, (full, pre, quote, _url, post) => {
+    if (/\btype\s*=\s*["']module["']/i.test(`${pre} ${post}`)) return full;
+    return `<script${pre}src=${quote}${localSrc}${quote}${post}>`;
+  });
+}
+
+function injectHtmlShim(rawHtml) {
+  const html = rewriteOfflineMermaidScripts(rawHtml);
   if (/<head\b[^>]*>/i.test(html)) {
     return html.replace(/<head\b[^>]*>/i, (m) => `${m}\n${SANDBOX_SHIM_SCRIPT}`);
   }
@@ -147,13 +164,7 @@ export function buildArtifactSrcdoc(art) {
   }
 
   if (type === 'mermaid') {
-    const origin =
-      typeof window !== 'undefined' &&
-      window.location?.origin &&
-      window.location.origin !== 'null'
-        ? window.location.origin
-        : '';
-    const mermaidSrc = `${escapeHtml(origin)}/vendor/mermaid.min.js`;
+    const mermaidSrc = `${escapeHtml(getLocalOrigin())}/vendor/mermaid.min.js`;
     return `<!DOCTYPE html><html><head><meta charset="UTF-8" /><style>
       html,body{margin:0;width:100%;height:100%;background:#101216;color:#F5F6F7;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;box-sizing:border-box;overflow:hidden;}
       .mermaid-shell{position:relative;width:100%;height:100%;display:flex;flex-direction:column;background:#101216;}

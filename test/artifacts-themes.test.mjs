@@ -105,6 +105,18 @@ describe('public/js/artifacts.js', () => {
     );
     assert.ok(!srcdoc.includes('<script>alert(1)</script>'));
   });
+
+  it('buildArtifactSrcdoc rewrites classic CDN Mermaid scripts inside HTML artifacts to local /vendor/mermaid.min.js', () => {
+    const html = [
+      '<!DOCTYPE html><html><head>',
+      '<script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>',
+      '</head><body><div class="mermaid">graph TD; A-->B;</div></body></html>',
+    ].join('\n');
+
+    const srcdoc = buildArtifactSrcdoc({ type: 'html', content: html });
+    assert.ok(srcdoc.includes('<script src="/vendor/mermaid.min.js"></script>'));
+    assert.ok(!srcdoc.includes('cdn.jsdelivr.net'));
+  });
 });
 
 describe('lib/config.mjs & public/js/theme-studio.js', () => {
