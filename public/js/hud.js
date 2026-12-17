@@ -114,10 +114,10 @@ export async function saveCurrentGraph({ refreshList = true } = {}) {
 }
 
 export function updateActiveModelLabels() {
-  const activeModel = el('model-select')?.value || state.settings?.defaultModel || 'Local AI';
+  const activeModel = el('model-select')?.value || state.settings?.defaultModel || '';
   const input = el('prompt-input');
   if (input) {
-    input.placeholder = `Message ${activeModel}...`;
+    input.placeholder = activeModel ? `Message ${activeModel}...` : 'Message local AI...';
   }
 }
 
@@ -220,6 +220,7 @@ export function renderTopbarStatus() {
 
   if (state.llamaOnline) {
     if (startBtn) startBtn.hidden = true;
+    pill.title = '';
     if (isProcessing) {
       pill.className = 'status-pill processing';
       txt.textContent = 'Processing';
@@ -230,7 +231,13 @@ export function renderTopbarStatus() {
   } else {
     pill.className = 'status-pill offline';
     txt.textContent = 'Offline';
-    if (startBtn) startBtn.hidden = false;
+    if (state.systemdAvailable === false) {
+      if (startBtn) startBtn.hidden = true;
+      pill.title = 'llama-server offline — start llama-server on port 8083';
+    } else {
+      if (startBtn) startBtn.hidden = false;
+      pill.title = '';
+    }
   }
 }
 
@@ -240,6 +247,7 @@ export async function refreshLlamaStatus() {
     state.models = data.models || [];
     state.hardware = data.hardware || state.hardware;
     state.llamaOnline = Boolean(data.online);
+    state.systemdAvailable = data.systemdAvailable !== false;
 
     const select = el('model-select');
 
@@ -254,9 +262,12 @@ export async function refreshLlamaStatus() {
       }
       if (prev && [...select.options].some((o) => o.value === prev)) {
         select.value = prev;
+      } else {
+        const preferred = data.models.find((m) => m.status?.value === 'loaded')?.id || data.models[0]?.id || '';
+        if (preferred) select.value = preferred;
       }
     } else {
-      const fallback = state.settings?.defaultModel || 'swift-1.5-qwen3.8-27b-48k';
+      const fallback = state.settings?.defaultModel || 'local-model';
       if (select.options.length === 0) {
         const opt = document.createElement('option');
         opt.value = fallback;
@@ -720,6 +731,8 @@ export function bindHudEvents() {
         await refreshLlamaStatus();
         if (state.llamaOnline && !(state.models || []).some((m) => m.status?.value === 'loading')) break;
       }
+    } catch (err) {
+      alert(err.message);
     } finally {
       clearInterval(pollId);
       state.isModelLoading = false;

@@ -636,7 +636,10 @@ function renderLocalModels(data) {
           populateSettingsForm(state.settings);
           setTimeout(() => callbacks.onRefreshLlamaStatus?.(), 2500);
           await refreshLocalModels();
-          alert(`Configured ${res.optimisation.primaryPresetId} (${res.optimisation.fit.label}) and restarted llama-server.`);
+          const msg = res.optimisation?.systemdSkipped
+            ? `Configured ${res.optimisation.primaryPresetId} (${res.optimisation.fit.label}) in model-configs.ini. Restart llama-server manually to load it.`
+            : `Configured ${res.optimisation.primaryPresetId} (${res.optimisation.fit.label}) and restarted llama-server.`;
+          alert(msg);
         } catch (err) {
           alert(`Optimisation failed: ${err.message}`);
         } finally {

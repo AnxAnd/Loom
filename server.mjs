@@ -1,8 +1,6 @@
 import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { exec } from 'node:child_process';
-import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import {
   CHATS_DIR,
@@ -20,8 +18,10 @@ import { summariseFolder } from './lib/folder-memory.mjs';
 import {
   applyOptimisedPreset,
   cancelDownload,
+  controlLlamaService,
   deleteModelCompletely,
   getHardwareInfo,
+  hasLlamaSystemdService,
   inspectHfRepo,
   listDownloads,
   listLocalModels,
@@ -31,11 +31,10 @@ import {
 import { ensureDagChat, isDagChat, resolveAncestorMessages } from './lib/dag.mjs';
 import { extractDocumentAttachment } from './lib/attachments.mjs';
 
-const execAsync = promisify(exec);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
-const PORT = 8084;
-const HOST = '127.0.0.1';
+const PORT = Number(process.env.LOOM_PORT) || 8084;
+const HOST = process.env.LOOM_HOST || '127.0.0.1';
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -171,19 +170,25 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname === '/api/llama/status' && req.method === 'GET') {
       const settings = await readSettings();
-      const [status, hardware] = await Promise.all([
+      const [status, hardware, systemdAvailable] = await Promise.all([
         getLlamaStatus(settings.llamaServerUrl),
         getHardwareInfo().catch(() => null),
+        hasLlamaSystemdService(),
       ]);
-      return sendJson(res, 200, { ...status, hardware });
+      return sendJson(res, 200, { ...status, hardware, systemdAvailable });
     }
 
     if (pathname === '/api/llama/control' && req.method === 'POST') {
       const { action } = await readBody(req);
       if (!['start', 'stop', 'restart'].includes(action)) {
-        return sendJson(res, 400, { error: 'Invalid action' });
+        return sendJson(res, 400, { ok: false, error: 'Invalid action' });
       }
-      await execAsync(`systemctl --user ${action} llama-server.service`);
+      try {
+        await controlLlamaService(action);
+      } catch (err) {
+        const status = err?.statusCode || 500;
+        return sendJson(res, status, { ok: false, error: err?.message || String(err) });
+      }
       const settings = await readSettings();
       const status = await getLlamaStatus(settings.llamaServerUrl);
       return sendJson(res, 200, { ok: true, ...status });
