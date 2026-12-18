@@ -61,7 +61,7 @@ Loom/
 ├── package.json                   # Dependencies and npm scripts (start, test)
 ├── server.mjs                     # Node.js HTTP/SSE API and static server (port 8084)
 ├── assets/
-│   └── loom_logo.svg              # Project logo
+│   └── loom_logo.png              # Project logo
 ├── docs/
 │   └── ARCHITECTURE.md            # This architecture reference
 ├── lib/

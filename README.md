@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/loom_logo.svg" alt="Loom Logo" width="100" height="100" />
+<img src="assets/loom_logo.png" alt="Loom Logo" width="100" height="100" />
 
 # Loom
 

@@ -83,7 +83,7 @@ describe('Release readiness: packaging & documentation', () => {
     ]);
 
     for (const token of [
-      'assets/loom_logo.svg',
+      'assets/loom_logo.png',
       'LOOM_PORT',
       'LOOM_HOST',
       'npm test',
