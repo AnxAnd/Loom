@@ -15,7 +15,7 @@ Thank you for contributing to Loom! This guide covers local setup, project layou
 ## Getting Started
 
 ```bash
-git clone https://github.com/AnxAnd/Loom.git
+git clone https://github.com/Sisstem88/Loom.git
 cd Loom
 npm install
 ```

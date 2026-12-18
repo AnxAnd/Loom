@@ -6,7 +6,7 @@
 
 **A fast, private spatial AI studio that runs locally on your machine — offline and zero build.**
 
-[Changelog](CHANGELOG.md) &middot; [Architecture](docs/ARCHITECTURE.md) &middot; [Contributing](CONTRIBUTING.md) &middot; [Security](SECURITY.md)
+[Website](https://sisstem88.github.io/Loom/) &middot; [Releases](https://github.com/Sisstem88/Loom/releases) &middot; [Changelog](CHANGELOG.md) &middot; [Architecture](docs/ARCHITECTURE.md) &middot; [Contributing](CONTRIBUTING.md) &middot; [Security](SECURITY.md)
 
 </div>
 
@@ -56,7 +56,7 @@ Loom lays out every conversation as an interactive spatial graph (DAG) running d
 ### Setup & Run
 
 ```bash
-git clone https://github.com/AnxAnd/Loom.git
+git clone https://github.com/Sisstem88/Loom.git
 cd Loom
 npm install
 

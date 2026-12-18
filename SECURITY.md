@@ -25,7 +25,7 @@ Loom is designed for single-user local execution with no cloud accounts or telem
 If you discover a security issue in Loom (such as workspace path-traversal bypasses, XSS in chat/artifact rendering, unsafe static file access, or command-injection flaws):
 
 1. **Do not open a public GitHub issue** with exploit details before a fix is available.
-2. Report privately via [GitHub Security Advisories](https://github.com/AnxAnd/Loom/security/advisories/new) on `AnxAnd/Loom`.
+2. Report privately via [GitHub Security Advisories](https://github.com/Sisstem88/Loom/security/advisories/new) on `Sisstem88/Loom`.
 3. Include the affected file or endpoint, reproduction steps or proof of concept, and potential impact.
 
 We aim to acknowledge reports promptly and coordinate a fix and advisory before public disclosure.
