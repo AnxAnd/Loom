@@ -1,0 +1,1128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Loom — Local-First Spatial AI Studio</title>
+  <meta name="description" content="A fast, private spatial AI studio that runs locally on your machine — offline and zero build." />
+  <meta name="theme-color" content="#F5F6F7" />
+  <link rel="icon" type="image/png" href="./favicon.png" />
+
+  <!-- Open Graph & Twitter Card -->
+  <meta property="og:title" content="Loom — Local-First Spatial AI Studio" />
+  <meta property="og:description" content="Interactive spatial DAG conversations on top of llama.cpp — private, offline, and zero build." />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="./favicon.png" />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="Loom — Local-First Spatial AI Studio" />
+  <meta name="twitter:description" content="Interactive spatial DAG conversations on top of llama.cpp — private, offline, and zero build." />
+  <meta name="twitter:image" content="./favicon.png" />
+
+  <!-- Google Fonts: Space Grotesk (700), Inter (400, 500, 600), JetBrains Mono (400, 500) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet" />
+
+  <style>
+    /* ===================================================================== */
+    /* 1. DESIGN TOKENS & RESET (Swiss-Grid Architectural System)            */
+    /* ===================================================================== */
+    :root {
+      --bg-canvas: #F5F6F7;
+      --text-ink: #111315;
+      --text-slate: #5A5E66;
+      --border-hairline: #DCDFE4;
+      --font-display: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+      --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      background-color: var(--bg-canvas);
+      color: var(--text-ink);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      overflow-x: hidden;
+    }
+
+    body {
+      background-color: var(--bg-canvas);
+      color: var(--text-ink);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+    }
+
+    ::selection {
+      background-color: var(--text-ink);
+      color: #FFFFFF;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--text-ink);
+      outline-offset: 4px;
+    }
+
+    /* ===================================================================== */
+    /* 2. LAYOUT SHELL & TOP HEADER                                          */
+    /* ===================================================================== */
+    .page-shell {
+      width: 100%;
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 0 clamp(24px, 5vw, 48px);
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .site-header {
+      height: 64px;
+      border-bottom: 1px solid var(--border-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+    }
+
+    .brand-lockup {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      padding: 8px 0;
+    }
+
+    .brand-wordmark {
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 0.75rem;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: var(--text-ink);
+    }
+
+    .header-nav {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+    }
+
+    .header-link {
+      font-family: var(--font-sans);
+      font-size: 0.875rem;
+      font-weight: 500;
+      color: var(--text-slate);
+      padding: 8px 0;
+      transition: color 0.15s ease;
+    }
+
+    .header-link:hover {
+      color: var(--text-ink);
+    }
+
+    /* ===================================================================== */
+    /* 3. TWO-COLUMN ASYMMETRIC HERO SECTION                                 */
+    /* ===================================================================== */
+    .hero-section {
+      padding: clamp(72px, 10vw, 108px) 0;
+      display: grid;
+      grid-template-columns: 140px minmax(0, 1fr);
+      gap: 48px;
+      align-items: center;
+    }
+
+    .hero-icon-col {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: visible;
+    }
+
+    /* 3D Exploded Isometric App Icon */
+    .loom-iso-stage {
+      perspective: 800px;
+      width: 84px;
+      height: 84px;
+      border-radius: 19px;
+      overflow: visible;
+      cursor: pointer;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .loom-iso-stack {
+      position: relative;
+      width: 84px;
+      height: 84px;
+      transform-style: preserve-3d;
+      transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+      transform: rotateX(0deg) rotateZ(0deg);
+      overflow: visible;
+    }
+
+    .loom-iso-layer {
+      position: absolute;
+      inset: 0;
+      width: 84px;
+      height: 84px;
+      pointer-events: none;
+      transform-style: preserve-3d;
+      transition:
+        transform 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+        filter 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+      transform: translateZ(0px);
+    }
+
+    .loom-iso-axis {
+      opacity: 0;
+      transition: opacity 0.45s ease;
+    }
+
+    @media (hover: hover) {
+      .loom-iso-stage:hover .loom-iso-stack {
+        transform: rotateX(52deg) rotateZ(-36deg) translateY(-4px);
+      }
+      .loom-iso-stage:hover .loom-layer-base {
+        transform: translateZ(0px);
+        filter: drop-shadow(0 18px 22px rgba(17, 19, 21, 0.22));
+      }
+      .loom-iso-stage:hover .loom-layer-1 {
+        transform: translateZ(18px);
+        filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.35));
+      }
+      .loom-iso-stage:hover .loom-layer-2 {
+        transform: translateZ(36px);
+        filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.38));
+      }
+      .loom-iso-stage:hover .loom-layer-3 {
+        transform: translateZ(54px);
+        filter: drop-shadow(0 10px 12px rgba(0, 0, 0, 0.42));
+      }
+      .loom-iso-stage:hover .loom-layer-4 {
+        transform: translateZ(72px);
+        filter: drop-shadow(0 12px 14px rgba(0, 0, 0, 0.45));
+      }
+      .loom-iso-stage:hover .loom-iso-axis {
+        opacity: 1;
+      }
+    }
+
+    .loom-iso-stage.is-exploded .loom-iso-stack,
+    .loom-iso-stage:focus-visible .loom-iso-stack {
+      transform: rotateX(52deg) rotateZ(-36deg) translateY(-4px);
+    }
+    .loom-iso-stage.is-exploded .loom-layer-base,
+    .loom-iso-stage:focus-visible .loom-layer-base {
+      transform: translateZ(0px);
+      filter: drop-shadow(0 18px 22px rgba(17, 19, 21, 0.22));
+    }
+    .loom-iso-stage.is-exploded .loom-layer-1,
+    .loom-iso-stage:focus-visible .loom-layer-1 {
+      transform: translateZ(18px);
+      filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.35));
+    }
+    .loom-iso-stage.is-exploded .loom-layer-2,
+    .loom-iso-stage:focus-visible .loom-layer-2 {
+      transform: translateZ(36px);
+      filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.38));
+    }
+    .loom-iso-stage.is-exploded .loom-layer-3,
+    .loom-iso-stage:focus-visible .loom-layer-3 {
+      transform: translateZ(54px);
+      filter: drop-shadow(0 10px 12px rgba(0, 0, 0, 0.42));
+    }
+    .loom-iso-stage.is-exploded .loom-layer-4,
+    .loom-iso-stage:focus-visible .loom-layer-4 {
+      transform: translateZ(72px);
+      filter: drop-shadow(0 12px 14px rgba(0, 0, 0, 0.45));
+    }
+    .loom-iso-stage.is-exploded .loom-iso-axis,
+    .loom-iso-stage:focus-visible .loom-iso-axis {
+      opacity: 1;
+    }
+
+    .hero-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.6875rem;
+      font-weight: 500;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--text-slate);
+      margin-bottom: 16px;
+    }
+
+    .hero-title {
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: clamp(3rem, 6vw, 4.5rem);
+      line-height: 1.04;
+      letter-spacing: -0.03em;
+      color: var(--text-ink);
+      margin-bottom: 20px;
+    }
+
+    .hero-description {
+      font-family: var(--font-sans);
+      font-size: clamp(1.125rem, 1.6vw, 1.25rem);
+      font-weight: 400;
+      line-height: 1.6;
+      color: var(--text-slate);
+      max-width: 54ch;
+      margin-bottom: 36px;
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 16px;
+    }
+
+    .cta-primary-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 14px 28px;
+      background-color: var(--text-ink);
+      color: #FFFFFF;
+      font-family: var(--font-sans);
+      font-size: 0.875rem;
+      font-weight: 500;
+      border-radius: 2px;
+      border: 1px solid var(--text-ink);
+      cursor: pointer;
+      transition: background-color 0.15s ease;
+    }
+
+    .btn-primary:hover {
+      background-color: #272B30;
+    }
+
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 14px 22px;
+      background-color: transparent;
+      color: var(--text-ink);
+      font-family: var(--font-sans);
+      font-size: 0.875rem;
+      font-weight: 500;
+      border-radius: 2px;
+      border: 1px solid var(--border-hairline);
+      cursor: pointer;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .btn-secondary:hover {
+      border-color: var(--text-ink);
+      background-color: rgba(17, 19, 21, 0.03);
+    }
+
+    .setup-meta-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      width: 100%;
+    }
+
+    .setup-selector-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-sans);
+      font-size: 0.75rem;
+      color: var(--text-slate);
+    }
+
+    .setup-selector-btn {
+      appearance: none;
+      background: transparent;
+      border: none;
+      padding: 6px 4px;
+      font-family: var(--font-sans);
+      font-size: 0.75rem;
+      font-weight: 400;
+      color: var(--text-slate);
+      cursor: pointer;
+      transition: color 0.15s ease;
+    }
+
+    .setup-selector-btn:hover {
+      color: var(--text-ink);
+    }
+
+    .setup-selector-btn[aria-pressed="true"] {
+      font-weight: 600;
+      color: var(--text-ink);
+      text-decoration: underline;
+      text-underline-offset: 4px;
+    }
+
+    .setup-sep {
+      color: var(--border-hairline);
+      user-select: none;
+    }
+
+    .secondary-link {
+      font-family: var(--font-sans);
+      font-size: 0.75rem;
+      color: var(--text-slate);
+      padding: 6px 4px;
+      transition: color 0.15s ease;
+    }
+
+    .secondary-link:hover {
+      color: var(--text-ink);
+    }
+
+    .command-bar {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      max-width: 100%;
+      padding: 10px 14px;
+      border: 1px solid var(--border-hairline);
+      background-color: #FFFFFF;
+      border-radius: 2px;
+    }
+
+    .command-text {
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      color: var(--text-ink);
+      overflow-x: auto;
+      white-space: nowrap;
+    }
+
+    .copy-cmd-btn {
+      appearance: none;
+      background: transparent;
+      border: 1px solid var(--border-hairline);
+      border-radius: 2px;
+      padding: 4px 10px;
+      font-family: var(--font-mono);
+      font-size: 0.6875rem;
+      font-weight: 500;
+      color: var(--text-slate);
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .copy-cmd-btn:hover {
+      border-color: var(--text-ink);
+      color: var(--text-ink);
+    }
+
+    /* ===================================================================== */
+    /* 4. SINGLE-COLUMN VERTICAL LIST SWISS-GRID PILLARS SECTION             */
+    /* ===================================================================== */
+    .pillars-section {
+      width: 100%;
+      border-top: 1px solid var(--border-hairline);
+      border-bottom: 1px solid var(--border-hairline);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .pillar-row {
+      display: grid;
+      grid-template-columns: 64px minmax(0, 1fr);
+      gap: 28px;
+      align-items: flex-start;
+      padding: 36px 0;
+      border-bottom: 1px solid var(--border-hairline);
+    }
+
+    .pillar-row:last-child {
+      border-bottom: none;
+    }
+
+    .pillar-icon-wrap {
+      width: 64px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: flex-start;
+      padding-top: 2px;
+    }
+
+    .pillar-icon {
+      display: block;
+      height: 36px;
+      width: auto;
+      flex-shrink: 0;
+    }
+
+    .pillar-content {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+    }
+
+    .pillar-heading {
+      font-family: var(--font-sans);
+      font-weight: 500;
+      font-size: 0.6875rem;
+      line-height: 1.4;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--text-ink);
+      margin-bottom: 12px;
+    }
+
+    .pillar-heading .pillar-num {
+      font-family: var(--font-mono);
+      font-weight: 500;
+    }
+
+    .pillar-body {
+      font-family: var(--font-sans);
+      font-size: 0.875rem;
+      font-weight: 400;
+      line-height: 1.625;
+      color: var(--text-slate);
+      max-width: 60ch;
+    }
+
+    /* Stabilise character widths during cipher scramble decode */
+    [data-cipher] {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ===================================================================== */
+    /* 5. MINIMAL FOOTER                                                     */
+    /* ===================================================================== */
+    .site-footer {
+      padding: 40px 0;
+      margin-top: auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .footer-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 4px 0;
+    }
+
+    .footer-wordmark {
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 0.6875rem;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--text-ink);
+    }
+
+    .footer-right {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 16px;
+      font-family: var(--font-sans);
+      font-size: 0.75rem;
+      color: var(--text-slate);
+    }
+
+    .footer-github-link {
+      padding: 4px 0;
+      color: var(--text-ink);
+      transition: color 0.15s ease;
+    }
+
+    .footer-github-link:hover {
+      color: var(--text-slate);
+    }
+
+    /* ===================================================================== */
+    /* 6. RESPONSIVE BREAKPOINTS & REDUCED MOTION                            */
+    /* ===================================================================== */
+    @media (max-width: 720px) {
+      .hero-section {
+        grid-template-columns: 1fr;
+        gap: 32px;
+        align-items: flex-start;
+      }
+
+      .hero-icon-col {
+        align-items: flex-start;
+        justify-content: flex-start;
+      }
+    }
+
+    @media (max-width: 540px) {
+      .pillar-row {
+        grid-template-columns: 1fr;
+        gap: 18px;
+        padding: 32px 0;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .loom-iso-stack,
+      .loom-iso-layer,
+      .loom-iso-axis {
+        transition: none !important;
+        transform: none !important;
+        filter: none !important;
+      }
+      .loom-iso-axis {
+        opacity: 0 !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="page-shell">
+
+    <!-- ===================================================================== -->
+    <!-- 1. TOP HEADER                                                         -->
+    <!-- ===================================================================== -->
+    <header class="site-header">
+      <a href="https://github.com/Sisstem88"
+         target="_blank"
+         rel="noopener noreferrer"
+         aria-label="SISSTEM88 on GitHub"
+         class="brand-lockup">
+        <!-- Flat Monochrome 2x2 SS88 Geometric Monogram -->
+        <svg viewBox="0 0 28 28" width="24" height="24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <path d="M12.2 3.5H5.8C4.8 3.5 4 4.3 4 5.3V6.9C4 7.9 4.8 8.7 5.8 8.7H10.4C11.4 8.7 12.2 9.5 12.2 10.5V11.2C12.2 12.2 11.4 13 10.4 13H4" stroke="#111315" stroke-width="2.2" stroke-linecap="square" />
+          <path d="M24 3.5H17.6C16.6 3.5 15.8 4.3 15.8 5.3V6.9C15.8 7.9 16.6 8.7 17.6 8.7H22.2C23.2 8.7 24 9.5 24 10.5V11.2C24 12.2 23.2 13 22.2 13H15.8" stroke="#111315" stroke-width="2.2" stroke-linecap="square" />
+          <rect x="4.2" y="15.8" width="7.8" height="4.2" rx="1.6" stroke="#111315" stroke-width="2.1" />
+          <rect x="4.2" y="20" width="7.8" height="4.5" rx="1.7" stroke="#111315" stroke-width="2.1" />
+          <rect x="16" y="15.8" width="7.8" height="4.2" rx="1.6" stroke="#111315" stroke-width="2.1" />
+          <rect x="16" y="20" width="7.8" height="4.5" rx="1.7" stroke="#111315" stroke-width="2.1" />
+        </svg>
+        <span class="brand-wordmark">SISSTEM88</span>
+      </a>
+
+      <nav aria-label="Primary repository links" class="header-nav">
+        <a href="https://github.com/AnxAnd/Loom"
+           target="_blank"
+           rel="noopener noreferrer"
+           class="header-link">
+          GitHub
+        </a>
+        <a href="https://github.com/AnxAnd/Loom/blob/main/docs/ARCHITECTURE.md"
+           target="_blank"
+           rel="noopener noreferrer"
+           class="header-link">
+          Architecture
+        </a>
+      </nav>
+    </header>
+
+    <!-- ===================================================================== -->
+    <!-- 2. TWO-COLUMN ASYMMETRIC HERO SECTION                                 -->
+    <!-- ===================================================================== -->
+    <main>
+      <section aria-labelledby="hero-title" class="hero-section">
+
+        <!-- Left Column: Exploded Isometric App Icon -->
+        <div class="hero-icon-col">
+          <div id="loom-iso-trigger"
+               class="loom-iso-stage"
+               role="button"
+               tabindex="0"
+               aria-pressed="false"
+               aria-label="Loom application icon — hover or tap to inspect DAG layers in exploded isometric view">
+            <div class="loom-iso-stack">
+
+              <!-- Layer Base (Z = 0px): Obsidian Rounded Squircle Tile & Radial Glow -->
+              <svg viewBox="0 0 84 84" width="84" height="84" fill="none" xmlns="http://www.w3.org/2000/svg" class="loom-iso-layer loom-layer-base" aria-hidden="true">
+                <defs>
+                  <radialGradient id="loom-mono-glow" cx="50%" cy="50%" r="44%">
+                    <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.16" />
+                    <stop offset="65%" stop-color="#969BA3" stop-opacity="0.05" />
+                    <stop offset="100%" stop-color="#18191B" stop-opacity="0" />
+                  </radialGradient>
+                </defs>
+                <rect x="1.5" y="1.5" width="81" height="81" rx="19" fill="#18191B" stroke="#2D3035" stroke-width="1.25" />
+                <circle cx="42" cy="42" r="32" fill="url(#loom-mono-glow)" />
+                <g class="loom-iso-axis" stroke="#6E7278" stroke-width="0.75" stroke-opacity="0.55">
+                  <line x1="42" y1="9" x2="42" y2="12" />
+                  <line x1="42" y1="72" x2="42" y2="75" />
+                  <line x1="9" y1="42" x2="12" y2="42" />
+                  <line x1="72" y1="42" x2="75" y2="42" />
+                </g>
+              </svg>
+
+              <!-- Layer 1 (Z = 18px): Secondary Outer Branches (#6E7278) -->
+              <svg viewBox="0 0 84 84" width="84" height="84" fill="none" xmlns="http://www.w3.org/2000/svg" class="loom-iso-layer loom-layer-1" aria-hidden="true">
+                <path d="M42 46L52 38H59L65 32V28" stroke="#6E7278" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" />
+                <path d="M29 42H21" stroke="#6E7278" stroke-width="3.4" stroke-linecap="round" />
+              </svg>
+
+              <!-- Layer 2 (Z = 36px): Central Spine & Mid Branch (#969BA3) -->
+              <svg viewBox="0 0 84 84" width="84" height="84" fill="none" xmlns="http://www.w3.org/2000/svg" class="loom-iso-layer loom-layer-2" aria-hidden="true">
+                <path d="M42 64V38L49 30V20" stroke="#969BA3" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+
+              <!-- Layer 3 (Z = 54px): Active Ancestor Branch Path (#B4B9C1) -->
+              <svg viewBox="0 0 84 84" width="84" height="84" fill="none" xmlns="http://www.w3.org/2000/svg" class="loom-iso-layer loom-layer-3" aria-hidden="true">
+                <path d="M42 64V54L29 42V29L23 23" stroke="#E2E5EA" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+
+              <!-- Layer 4 (Z = 72px): DAG Node Rings (#F5F6F7 / #B4B9C1) -->
+              <svg viewBox="0 0 84 84" width="84" height="84" fill="none" xmlns="http://www.w3.org/2000/svg" class="loom-iso-layer loom-layer-4" aria-hidden="true">
+                <circle cx="42" cy="64" r="3.6" fill="#18191B" stroke="#F5F6F7" stroke-width="2.6" />
+                <circle cx="29" cy="42" r="3.4" fill="#18191B" stroke="#F5F6F7" stroke-width="2.5" />
+                <circle cx="22" cy="22" r="4.2" fill="#18191B" stroke="#F5F6F7" stroke-width="2.8" />
+                <circle cx="19" cy="42" r="3.2" fill="#18191B" stroke="#969BA3" stroke-width="2.3" />
+                <circle cx="49" cy="20" r="3.8" fill="#18191B" stroke="#B4B9C1" stroke-width="2.5" />
+                <circle cx="49" cy="30" r="2.8" fill="#18191B" stroke="#969BA3" stroke-width="2.2" />
+                <circle cx="65" cy="28" r="3.8" fill="#18191B" stroke="#969BA3" stroke-width="2.5" />
+              </svg>
+
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Column: Eyebrow, Cipher Title, Subtitle & Quick Start Switcher -->
+        <div>
+          <p class="hero-eyebrow">
+            LOCAL-FIRST SPATIAL AI STUDIO
+          </p>
+
+          <h1 id="hero-title"
+              data-cipher="Loom"
+              data-cipher-duration="620"
+              tabindex="0"
+              class="hero-title">
+            Loom
+          </h1>
+
+          <p class="hero-description">
+            A fast, private spatial AI studio that runs locally on your machine&mdash;offline and zero build.
+          </p>
+
+          <div class="hero-actions">
+            <div class="cta-primary-row">
+              <a href="https://github.com/AnxAnd/Loom"
+                 target="_blank"
+                 rel="noopener noreferrer"
+                 class="btn-primary">
+                Clone on GitHub &#8599;
+              </a>
+              <a href="https://github.com/AnxAnd/Loom/blob/main/README.md#quick-start"
+                 target="_blank"
+                 rel="noopener noreferrer"
+                 class="btn-secondary">
+                Quick Start Guide &#8599;
+              </a>
+            </div>
+
+            <div class="setup-meta-stack">
+              <div class="setup-selector-row" role="group" aria-label="Choose setup command">
+                <button type="button" class="setup-selector-btn" data-setup="clone" aria-pressed="true">Clone &amp; Run</button>
+                <span class="setup-sep" aria-hidden="true">&middot;</span>
+                <button type="button" class="setup-selector-btn" data-setup="llama" aria-pressed="false">llama-server</button>
+                <span class="setup-sep" aria-hidden="true">&middot;</span>
+                <button type="button" class="setup-selector-btn" data-setup="test" aria-pressed="false">Test Suite</button>
+                <span class="setup-sep" aria-hidden="true">&middot;</span>
+                <a href="https://github.com/AnxAnd/Loom/blob/main/CHANGELOG.md"
+                   target="_blank"
+                   rel="noopener noreferrer"
+                   class="secondary-link">
+                  Changelog &#8599;
+                </a>
+                <span class="setup-sep" aria-hidden="true">&middot;</span>
+                <a href="https://github.com/AnxAnd/Loom/blob/main/SECURITY.md"
+                   target="_blank"
+                   rel="noopener noreferrer"
+                   class="secondary-link">
+                  Security &#8599;
+                </a>
+              </div>
+
+              <div class="command-bar">
+                <code id="setup-command-text" class="command-text" aria-live="polite">git clone https://github.com/AnxAnd/Loom.git &amp;&amp; cd Loom &amp;&amp; npm install &amp;&amp; npm start</code>
+                <button type="button" id="copy-cmd-btn" class="copy-cmd-btn">Copy</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- =================================================================== -->
+      <!-- 3. SINGLE-COLUMN VERTICAL LIST SWISS-GRID PILLARS SECTION           -->
+      <!-- =================================================================== -->
+      <section aria-label="Core Capabilities" class="pillars-section">
+
+        <!-- Row 01: Canvas -->
+        <article class="pillar-row">
+          <div class="pillar-icon-wrap" aria-hidden="true">
+            <svg viewBox="0 0 40 36" width="40" height="36" fill="none" xmlns="http://www.w3.org/2000/svg" class="pillar-icon">
+              <path d="M8 28V18H20V8" stroke="#111315" stroke-width="1.5" stroke-linecap="square" />
+              <path d="M20 18H32V8" stroke="#969BA3" stroke-width="1.5" stroke-linecap="square" />
+              <rect x="4" y="26" width="8" height="7" rx="1" fill="#111315" />
+              <rect x="16" y="3" width="8" height="7" rx="1" fill="#F5F6F7" stroke="#111315" stroke-width="1.5" />
+              <rect x="28" y="3" width="8" height="7" rx="1" fill="#F5F6F7" stroke="#969BA3" stroke-width="1.5" />
+            </svg>
+          </div>
+
+          <div class="pillar-content">
+            <h2 data-cipher="01 — BRANCHABLE DAG CANVAS"
+                data-cipher-duration="680"
+                tabindex="0"
+                class="pillar-heading">
+              <span class="pillar-num">01 &mdash;</span> BRANCHABLE DAG CANVAS
+            </h2>
+            <p class="pillar-body">
+              Fork any Prompt or Reasoning node into parallel paths without context bleed. Includes orthogonal SVG wires, a live minimap, four auto-organise layouts, card stacking, and one-click layout undo.
+            </p>
+          </div>
+        </article>
+
+        <!-- Row 02: Artefacts -->
+        <article class="pillar-row">
+          <div class="pillar-icon-wrap" aria-hidden="true">
+            <svg viewBox="0 0 42 36" width="42" height="36" fill="none" xmlns="http://www.w3.org/2000/svg" class="pillar-icon">
+              <rect x="2" y="3" width="38" height="30" rx="2" stroke="#111315" stroke-width="1.5" />
+              <line x1="2" y1="10" x2="40" y2="10" stroke="#DCDFE4" stroke-width="1" />
+              <line x1="21" y1="10" x2="21" y2="33" stroke="#DCDFE4" stroke-width="1" />
+              <rect x="6" y="15" width="11" height="2" fill="#111315" />
+              <rect x="6" y="20" width="9" height="2" fill="#5A5E66" />
+              <rect x="6" y="25" width="11" height="2" fill="#969BA3" />
+              <polygon points="30.5,14 25,27 36,27" stroke="#111315" stroke-width="1.4" stroke-linejoin="round" />
+            </svg>
+          </div>
+
+          <div class="pillar-content">
+            <h2 data-cipher="02 — LIVE SANDBOXED ARTEFACTS"
+                data-cipher-duration="680"
+                tabindex="0"
+                class="pillar-heading">
+              <span class="pillar-num">02 &mdash;</span> LIVE SANDBOXED ARTEFACTS
+            </h2>
+            <p class="pillar-body">
+              Render self-contained HTML apps, SVGs, offline Mermaid diagrams, Markdown, and syntax-highlighted code directly as resizable cards with Preview and Code toggles and fullscreen pop-out.
+            </p>
+          </div>
+        </article>
+
+        <!-- Row 03: Workspace & Skills -->
+        <article class="pillar-row">
+          <div class="pillar-icon-wrap" aria-hidden="true">
+            <svg viewBox="0 0 42 36" width="42" height="36" fill="none" xmlns="http://www.w3.org/2000/svg" class="pillar-icon">
+              <rect x="2" y="4" width="38" height="28" rx="2" stroke="#111315" stroke-width="1.5" />
+              <path d="M10 14L15 18.5L10 23" stroke="#111315" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+              <line x1="18" y1="23" x2="27" y2="23" stroke="#5A5E66" stroke-width="1.6" stroke-linecap="round" />
+              <line x1="29" y1="13" x2="34" y2="13" stroke="#969BA3" stroke-width="1.4" stroke-linecap="round" />
+              <line x1="29" y1="17" x2="34" y2="17" stroke="#969BA3" stroke-width="1.4" stroke-linecap="round" />
+            </svg>
+          </div>
+
+          <div class="pillar-content">
+            <h2 data-cipher="03 — WORKSPACE, SKILLS &amp; MCP"
+                data-cipher-duration="680"
+                tabindex="0"
+                class="pillar-heading">
+              <span class="pillar-num">03 &mdash;</span> WORKSPACE, SKILLS &amp; MCP
+            </h2>
+            <p class="pillar-body">
+              Give models scoped file CRUD and shell access with live file-tree sidecars, PDF/DOCX/image attachments, project folder memory, stdio/HTTP MCP servers, and reusable slash-command SKILL.md workflows.
+            </p>
+          </div>
+        </article>
+
+        <!-- Row 04: Models & Local-First -->
+        <article class="pillar-row">
+          <div class="pillar-icon-wrap" aria-hidden="true">
+            <svg viewBox="0 0 48 36" width="48" height="36" fill="none" xmlns="http://www.w3.org/2000/svg" class="pillar-icon">
+              <rect x="5" y="3" width="38" height="26" rx="2" stroke="#111315" stroke-width="1.5" />
+              <line x1="2" y1="33" x2="46" y2="33" stroke="#111315" stroke-width="1.5" stroke-linecap="round" />
+              <line x1="20" y1="29" x2="28" y2="29" stroke="#111315" stroke-width="1.5" />
+              <path d="M20.5 15.5V12.8C20.5 10.87 22.07 9.3 24 9.3C25.93 9.3 27.5 10.87 27.5 12.8V15.5" stroke="#111315" stroke-width="1.5" stroke-linecap="round" />
+              <rect x="18.5" y="15.5" width="11" height="8.5" rx="1.25" fill="#111315" />
+              <circle cx="24" cy="19.75" r="1.15" fill="#F5F6F7" />
+            </svg>
+          </div>
+
+          <div class="pillar-content">
+            <h2 data-cipher="04 — LOCAL MODELS &amp; STUDIO"
+                data-cipher-duration="680"
+                tabindex="0"
+                class="pillar-heading">
+              <span class="pillar-num">04 &mdash;</span> LOCAL MODELS &amp; STUDIO
+            </h2>
+            <p class="pillar-body">
+              Live VRAM and RAM telemetry, Hugging Face GGUF search with multi-shard downloads, model-configs.ini preset tuning, and Theme Studio with Omarchy TOML and Apogee/Parallax JSON import and export.
+            </p>
+          </div>
+        </article>
+
+      </section>
+    </main>
+
+    <!-- ===================================================================== -->
+    <!-- 4. MINIMAL FOOTER                                                     -->
+    <!-- ===================================================================== -->
+    <footer class="site-footer">
+      <a href="https://github.com/Sisstem88"
+         target="_blank"
+         rel="noopener noreferrer"
+         class="footer-brand">
+        <svg viewBox="0 0 28 28" width="16" height="16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <path d="M12.2 3.5H5.8C4.8 3.5 4 4.3 4 5.3V6.9C4 7.9 4.8 8.7 5.8 8.7H10.4C11.4 8.7 12.2 9.5 12.2 10.5V11.2C12.2 12.2 11.4 13 10.4 13H4" stroke="#111315" stroke-width="2.4" stroke-linecap="square" />
+          <path d="M24 3.5H17.6C16.6 3.5 15.8 4.3 15.8 5.3V6.9C15.8 7.9 16.6 8.7 17.6 8.7H22.2C23.2 8.7 24 9.5 24 10.5V11.2C24 12.2 23.2 13 22.2 13H15.8" stroke="#111315" stroke-width="2.4" stroke-linecap="square" />
+          <rect x="4.2" y="15.8" width="7.8" height="4.2" rx="1.6" stroke="#111315" stroke-width="2.2" />
+          <rect x="4.2" y="20" width="7.8" height="4.5" rx="1.7" stroke="#111315" stroke-width="2.2" />
+          <rect x="16" y="15.8" width="7.8" height="4.2" rx="1.6" stroke="#111315" stroke-width="2.2" />
+          <rect x="16" y="20" width="7.8" height="4.5" rx="1.7" stroke="#111315" stroke-width="2.2" />
+        </svg>
+        <span class="footer-wordmark">SISSTEM88</span>
+      </a>
+
+      <div class="footer-right">
+        <span>MIT Licence &middot; Built by SISSTEM88</span>
+        <span aria-hidden="true" class="setup-sep">&middot;</span>
+        <a href="https://github.com/AnxAnd/Loom"
+           target="_blank"
+           rel="noopener noreferrer"
+           class="footer-github-link">
+          GitHub
+        </a>
+      </div>
+    </footer>
+
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- INTERACTIVE COMMAND SWITCHER, ISO ICON & CIPHER HEADINGS                -->
+  <!-- ======================================================================= -->
+  <script>
+    (function () {
+      'use strict';
+
+      const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+      // =====================================================================
+      // 1. QUICK START COMMAND SWITCHER & COPY
+      // =====================================================================
+      const SETUP_COMMANDS = {
+        clone: 'git clone https://github.com/AnxAnd/Loom.git && cd Loom && npm install && npm start',
+        llama: 'llama-server --models-preset ~/llama.cpp/model-configs.ini --port 8083',
+        test: 'npm test',
+      };
+
+      const commandTextEl = document.getElementById('setup-command-text');
+      const copyCmdBtn = document.getElementById('copy-cmd-btn');
+      const setupBtns = document.querySelectorAll('.setup-selector-btn[data-setup]');
+
+      function selectSetup(key) {
+        const cmd = SETUP_COMMANDS[key] || SETUP_COMMANDS.clone;
+        if (commandTextEl) commandTextEl.textContent = cmd;
+        setupBtns.forEach(function (btn) {
+          btn.setAttribute('aria-pressed', btn.dataset.setup === key ? 'true' : 'false');
+        });
+      }
+
+      setupBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          selectSetup(btn.dataset.setup);
+        });
+      });
+
+      if (copyCmdBtn && commandTextEl) {
+        copyCmdBtn.addEventListener('click', async function () {
+          const text = commandTextEl.textContent || '';
+          try {
+            await navigator.clipboard.writeText(text);
+            copyCmdBtn.textContent = 'Copied';
+            setTimeout(function () {
+              copyCmdBtn.textContent = 'Copy';
+            }, 1600);
+          } catch (_) {
+            copyCmdBtn.textContent = 'Copy';
+          }
+        });
+      }
+
+      // =====================================================================
+      // 2. HERO ICON EXPLODED ISOMETRIC TAP / KEYBOARD TOGGLE
+      // =====================================================================
+      const isoTrigger = document.getElementById('loom-iso-trigger');
+
+      if (isoTrigger) {
+        function syncIsoMotionAccessibility() {
+          if (prefersReducedMotion.matches) {
+            isoTrigger.classList.remove('is-exploded');
+            isoTrigger.removeAttribute('role');
+            isoTrigger.removeAttribute('tabindex');
+            isoTrigger.removeAttribute('aria-pressed');
+          } else {
+            isoTrigger.setAttribute('role', 'button');
+            isoTrigger.setAttribute('tabindex', '0');
+            if (!isoTrigger.hasAttribute('aria-pressed')) {
+              isoTrigger.setAttribute('aria-pressed', 'false');
+            }
+          }
+        }
+        syncIsoMotionAccessibility();
+        if (typeof prefersReducedMotion.addEventListener === 'function') {
+          prefersReducedMotion.addEventListener('change', syncIsoMotionAccessibility);
+        }
+
+        function toggleExploded(forceState) {
+          if (prefersReducedMotion.matches) return;
+          const nextState =
+            typeof forceState === 'boolean'
+              ? forceState
+              : !isoTrigger.classList.contains('is-exploded');
+          isoTrigger.classList.toggle('is-exploded', nextState);
+          isoTrigger.setAttribute('aria-pressed', String(nextState));
+        }
+
+        isoTrigger.addEventListener('click', function () {
+          toggleExploded();
+        });
+
+        isoTrigger.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            toggleExploded();
+          } else if (e.key === 'Escape') {
+            toggleExploded(false);
+          }
+        });
+      }
+
+      // =====================================================================
+      // 3. SCRAMBLE / CIPHER TEXT DECODE ON HEADINGS
+      // =====================================================================
+      const CIPHER_GLYPHS = '0123456789ABCDEF/\\|+-=#*';
+      const cipherHeadings = document.querySelectorAll('[data-cipher]');
+
+      function collectTextNodes(root) {
+        const nodes = [];
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+        let current;
+        while ((current = walker.nextNode())) {
+          if (current.nodeValue && current.nodeValue.trim().length > 0) {
+            nodes.push({
+              node: current,
+              original: current.nodeValue,
+            });
+          }
+        }
+        return nodes;
+      }
+
+      function decodeHeading(el) {
+        if (prefersReducedMotion.matches) return;
+
+        if (el._cipherFrameId) {
+          cancelAnimationFrame(el._cipherFrameId);
+        }
+
+        if (!el._cipherSegments) {
+          el._cipherSegments = collectTextNodes(el);
+        }
+
+        const segments = el._cipherSegments;
+        const totalChars = segments.reduce(function (sum, seg) {
+          return sum + seg.original.length;
+        }, 0);
+        const duration = Number(el.dataset.cipherDuration) || 650;
+        const startTime = performance.now();
+
+        function step(now) {
+          const elapsed = now - startTime;
+          const progress = Math.min(elapsed / duration, 1);
+          const eased = 1 - Math.pow(1 - progress, 2.2);
+          const resolvedCount = Math.floor(eased * totalChars);
+
+          let globalIndex = 0;
+          for (let s = 0; s < segments.length; s++) {
+            const seg = segments[s];
+            const original = seg.original;
+            let output = '';
+
+            for (let i = 0; i < original.length; i++) {
+              const ch = original[i];
+              if (/\s/.test(ch) || ch === '\u2014' || globalIndex < resolvedCount || progress >= 1) {
+                output += ch;
+              } else {
+                const glyphIdx = Math.floor(Math.random() * CIPHER_GLYPHS.length);
+                output += CIPHER_GLYPHS[glyphIdx];
+              }
+              globalIndex++;
+            }
+
+            seg.node.nodeValue = output;
+          }
+
+          if (progress < 1) {
+            el._cipherFrameId = requestAnimationFrame(step);
+          } else {
+            el._cipherFrameId = null;
+          }
+        }
+
+        el._cipherFrameId = requestAnimationFrame(step);
+      }
+
+      cipherHeadings.forEach(function (heading) {
+        heading.addEventListener('mouseenter', function () {
+          decodeHeading(heading);
+        });
+        heading.addEventListener('focus', function () {
+          decodeHeading(heading);
+        });
+      });
+
+      if ('IntersectionObserver' in window) {
+        const cipherObserver = new IntersectionObserver(
+          function (entries, observer) {
+            entries.forEach(function (entry) {
+              if (entry.isIntersecting) {
+                decodeHeading(entry.target);
+                observer.unobserve(entry.target);
+              }
+            });
+          },
+          { threshold: 0.25 }
+        );
+
+        cipherHeadings.forEach(function (heading) {
+          cipherObserver.observe(heading);
+        });
+      } else {
+        cipherHeadings.forEach(function (heading) {
+          decodeHeading(heading);
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
