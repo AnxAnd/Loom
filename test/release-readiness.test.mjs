@@ -73,25 +73,39 @@ describe('Release readiness: packaging & documentation', () => {
     assert.match(licenseText, /MIT License/);
   });
 
-  it('README.md documents env vars, tests, core modules, and localhost security guidance', async () => {
-    const readmePath = path.join(ROOT_DIR, 'README.md');
-    const readme = await fs.readFile(readmePath, 'utf8');
+  it('README.md and docs document env vars, tests, core modules, and localhost security guidance', async () => {
+    const [readme, archDoc, changelog, contributing, security] = await Promise.all([
+      fs.readFile(path.join(ROOT_DIR, 'README.md'), 'utf8'),
+      fs.readFile(path.join(ROOT_DIR, 'docs', 'ARCHITECTURE.md'), 'utf8'),
+      fs.readFile(path.join(ROOT_DIR, 'CHANGELOG.md'), 'utf8'),
+      fs.readFile(path.join(ROOT_DIR, 'CONTRIBUTING.md'), 'utf8'),
+      fs.readFile(path.join(ROOT_DIR, 'SECURITY.md'), 'utf8'),
+    ]);
 
     for (const token of [
+      'assets/loom_logo.svg',
       'LOOM_PORT',
       'LOOM_HOST',
       'npm test',
-      'layout.js',
-      'theme-studio.js',
-      'dag.mjs',
+      'docs/ARCHITECTURE.md',
+      'CHANGELOG.md',
+      'CONTRIBUTING.md',
+      'SECURITY.md',
     ]) {
       assert.ok(readme.includes(token), `README.md should mention "${token}"`);
+    }
+
+    for (const token of ['layout.js', 'theme-studio.js', 'dag.mjs']) {
+      assert.ok(archDoc.includes(token), `docs/ARCHITECTURE.md should mention "${token}"`);
     }
 
     assert.match(readme, /localhost security/i);
     assert.match(readme, /127\.0\.0\.1/);
     assert.match(readme, /0\.0\.0\.0/);
     assert.match(readme, /untrusted networks/i);
+    assert.match(changelog, /\[1\.0\.0\]/);
+    assert.match(contributing, /npm test/);
+    assert.match(security, /127\.0\.0\.1/);
   });
 });
 
