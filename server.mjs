@@ -80,6 +80,57 @@ async function serveFile(res, filePath) {
   }
 }
 
+function buildModelCapabilities(model, props) {
+  const presetStr = typeof model?.status?.preset === 'string' ? model.status.preset : '';
+  const hasMmprojPreset = /^\s*mmproj\s*=/m.test(presetStr);
+  const inputMods = Array.isArray(model?.architecture?.input_modalities)
+    ? model.architecture.input_modalities
+    : null;
+
+  let vision = null;
+  if (typeof props?.modalities?.vision === 'boolean') {
+    vision = props.modalities.vision;
+  } else if (inputMods) {
+    vision = inputMods.includes('image');
+  } else if (presetStr) {
+    vision = hasMmprojPreset;
+  }
+
+  const caps = props?.chat_template_caps || null;
+  const template = typeof props?.chat_template === 'string' ? props.chat_template : '';
+  const tools = typeof caps?.supports_tools === 'boolean' ? caps.supports_tools : null;
+  const hasThinkTags = /enable_thinking|<think>|reasoning_content|reasoning_effort/i.test(template);
+  const thinking = caps
+    ? Boolean(caps.supports_reasoning_effort || caps.supports_preserve_reasoning || hasThinkTags)
+    : (template ? hasThinkTags : null);
+
+  return {
+    vision,
+    tools,
+    thinking,
+    reasoningEffortLevels: Array.isArray(caps?.reasoning_effort_levels)
+      ? caps.reasoning_effort_levels
+      : null,
+    reasoningEffortRejected: Array.isArray(caps?.reasoning_effort_rejected)
+      ? caps.reasoning_effort_rejected
+      : null,
+  };
+}
+
+async function getLlamaProps(llamaUrl, modelId) {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1200);
+    const qs = modelId ? `?model=${encodeURIComponent(modelId)}` : '';
+    const res = await fetch(`${llamaUrl}/props${qs}`, { signal: controller.signal });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
 async function getLlamaStatus(llamaUrl) {
   try {
     const controller = new AbortController();
@@ -88,7 +139,17 @@ async function getLlamaStatus(llamaUrl) {
     clearTimeout(timer);
     if (!res.ok) return { online: false, models: [] };
     const data = await res.json();
-    return { online: true, models: Array.isArray(data?.data) ? data.data : [] };
+    const rawModels = Array.isArray(data?.data) ? data.data : [];
+    const models = await Promise.all(
+      rawModels.map(async (m) => {
+        const props = m?.status?.value === 'loaded' ? await getLlamaProps(llamaUrl, m.id) : null;
+        return {
+          ...m,
+          capabilities: buildModelCapabilities(m, props),
+        };
+      })
+    );
+    return { online: true, models };
   } catch {
     return { online: false, models: [] };
   }

@@ -132,7 +132,7 @@
 
       <div id="composer-controls-menu" class="controls-popover" hidden>
         <div class="popover-title">Execution &amp; Tools</div>
-        <label class="popover-row">
+        <label id="thinking-level-row" class="popover-row">
           <span>Thinking Level</span>
           <select id="thinking-level-select" class="hud-select mono">
             <option value="off">Off</option>
@@ -142,11 +142,11 @@
             <option value="xhigh">XHigh</option>
           </select>
         </label>
-        <label class="popover-row checkbox-between">
+        <label id="workspace-tools-row" class="popover-row checkbox-between">
           <span>Code &amp; Workspace Tools</span>
           <input type="checkbox" id="toggle-workspace-tools" checked />
         </label>
-        <label class="popover-row checkbox-between">
+        <label id="artifacts-row" class="popover-row checkbox-between">
           <span>Live Artifacts</span>
           <input type="checkbox" id="toggle-artifacts" checked />
         </label>
@@ -174,13 +174,25 @@
         </div>
       </div>
 
+      <div id="capability-notice" class="capability-notice" role="alert" hidden>
+        <span class="capability-notice-icon" aria-hidden="true">!</span>
+        <div class="capability-notice-body">
+          <strong id="capability-notice-title">Unsupported capability</strong>
+          <span id="capability-notice-text"></span>
+        </div>
+        <button type="button" id="capability-notice-close" class="capability-notice-close" title="Dismiss">×</button>
+      </div>
       <div id="active-skills-bar" class="active-skills-bar" hidden></div>
       <div id="image-preview-bar" class="image-preview-bar" hidden></div>
 
       <div class="composer-dock" id="composer-dock">
-        <label class="dock-btn" title="Attach image or document (.pdf, .docx, .txt, .md, .csv, .json, code)">
-          <span>+ Attach</span>
-          <input type="file" id="image-input" accept="image/*,.pdf,.docx,.txt,.md,.markdown,.csv,.tsv,.json,.jsonl,.yaml,.yml,.xml,.log,.ini,.toml,.html,.htm,.css,.js,.mjs,.ts,.tsx,.jsx,.py,.sh,.sql,.rs,.go,.c,.cpp,.h" multiple hidden />
+        <button type="button" id="attach-image-btn" class="dock-btn" title="Attach image (requires a vision-capable model with mmproj)">
+          <span>+ Image</span>
+        </button>
+        <input type="file" id="raster-image-input" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" multiple hidden />
+        <label id="attach-file-btn" class="dock-btn" title="Attach document or code (.pdf, .docx, .svg, .txt, .md, .csv, .json, code)">
+          <span>+ File</span>
+          <input type="file" id="image-input" accept=".pdf,.docx,.txt,.md,.markdown,.csv,.tsv,.json,.jsonl,.yaml,.yml,.xml,.svg,.mmd,.log,.ini,.toml,.html,.htm,.css,.js,.mjs,.ts,.tsx,.jsx,.py,.sh,.sql,.rs,.go,.c,.cpp,.h" multiple hidden />
         </label>
         <button type="button" id="composer-skills-btn" class="dock-btn" title="Skills &amp; slash commands">
           <span id="composer-skills-label">/ Skills</span>

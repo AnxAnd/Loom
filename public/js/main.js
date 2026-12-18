@@ -96,6 +96,8 @@ async function init() {
     if (e.key === 'Escape') {
       el('composer-controls-menu').hidden = true;
       el('slash-menu').hidden = true;
+      const capNotice = el('capability-notice');
+      if (capNotice) capNotice.hidden = true;
       closeAllDrawers();
       closeFolderMemoryModal();
       closeFullscreenArtifact();

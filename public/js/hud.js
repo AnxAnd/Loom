@@ -113,19 +113,127 @@ export async function saveCurrentGraph({ refreshList = true } = {}) {
   }
 }
 
+let capabilityNoticeTimer = null;
+
+export function hideCapabilityError() {
+  const box = el('capability-notice');
+  if (box) box.hidden = true;
+  if (capabilityNoticeTimer) {
+    clearTimeout(capabilityNoticeTimer);
+    capabilityNoticeTimer = null;
+  }
+}
+
+export function showCapabilityError(title, message) {
+  const box = el('capability-notice');
+  const titleEl = el('capability-notice-title');
+  const textEl = el('capability-notice-text');
+  if (!box || !titleEl || !textEl) return;
+  titleEl.textContent = title;
+  textEl.textContent = message;
+  box.hidden = false;
+  if (capabilityNoticeTimer) clearTimeout(capabilityNoticeTimer);
+  capabilityNoticeTimer = setTimeout(() => {
+    box.hidden = true;
+    capabilityNoticeTimer = null;
+  }, 6500);
+}
+
+export function getActiveModelCapabilities() {
+  const activeId = el('model-select')?.value || state.settings?.defaultModel || '';
+  if (!activeId) {
+    return { modelId: '', vision: null, tools: null, thinking: null };
+  }
+  const live = (state.models || []).find((m) => m.id === activeId);
+  const caps = live?.capabilities || {};
+
+  let vision = typeof caps.vision === 'boolean' ? caps.vision : null;
+  if (vision === null && Array.isArray(live?.architecture?.input_modalities)) {
+    vision = live.architecture.input_modalities.includes('image');
+  }
+  if (vision === null && typeof live?.status?.preset === 'string') {
+    vision = /^\s*mmproj\s*=/m.test(live.status.preset);
+  }
+  if (vision === null) {
+    for (const mod of state.localInventory?.models || []) {
+      const p = (mod.presets || []).find((x) => x.id === activeId);
+      if (p) {
+        vision = Boolean(p.hasVision);
+        break;
+      }
+    }
+  }
+
+  return {
+    modelId: activeId,
+    vision,
+    tools: typeof caps.tools === 'boolean' ? caps.tools : null,
+    thinking: typeof caps.thinking === 'boolean' ? caps.thinking : null,
+  };
+}
+
+export function activeModelSupportsVision() {
+  return getActiveModelCapabilities().vision;
+}
+
+export function applyModelCapabilityUI() {
+  const caps = getActiveModelCapabilities();
+
+  const imgBtn = el('attach-image-btn');
+  if (imgBtn) {
+    const disabled = caps.vision === false;
+    imgBtn.classList.toggle('is-capability-disabled', disabled);
+    imgBtn.setAttribute('aria-disabled', String(disabled));
+    imgBtn.title = disabled
+      ? `${caps.modelId || 'Current model'} does not support images (no mmproj loaded)`
+      : 'Attach image (requires a vision-capable model with mmproj)';
+  }
+
+  const toolsRow = el('workspace-tools-row');
+  if (toolsRow) {
+    const disabled = caps.tools === false;
+    toolsRow.classList.toggle('is-capability-disabled', disabled);
+    toolsRow.setAttribute('aria-disabled', String(disabled));
+    toolsRow.title = disabled
+      ? `${caps.modelId || 'Current model'} does not support tool calling`
+      : '';
+  }
+
+  const thinkingRow = el('thinking-level-row');
+  if (thinkingRow) {
+    const disabled = caps.thinking === false;
+    thinkingRow.classList.toggle('is-capability-disabled', disabled);
+    thinkingRow.setAttribute('aria-disabled', String(disabled));
+    thinkingRow.title = disabled
+      ? `${caps.modelId || 'Current model'} does not support thinking mode`
+      : '';
+  }
+}
+
 export function updateActiveModelLabels() {
   const activeModel = el('model-select')?.value || state.settings?.defaultModel || '';
   const input = el('prompt-input');
   if (input) {
     input.placeholder = activeModel ? `Message ${activeModel}...` : 'Message local AI...';
   }
+  applyModelCapabilityUI();
+  updateControlsSummary();
+  if (state.pendingImages.length > 0 && el('image-preview-bar')) {
+    renderPendingAttachments();
+  }
 }
 
 export function updateControlsSummary() {
+  const caps = getActiveModelCapabilities();
+  const summaryEl = el('controls-summary-text');
+  if (!summaryEl) return;
+  if (caps.thinking === false) {
+    summaryEl.textContent = 'Thinking: N/A';
+    return;
+  }
   const effort = el('thinking-level-select')?.value || 'medium';
   const effortLabel = effort === 'off' ? 'OFF' : effort.toUpperCase();
-  const summaryEl = el('controls-summary-text');
-  if (summaryEl) summaryEl.textContent = `Thinking: ${effortLabel}`;
+  summaryEl.textContent = `Thinking: ${effortLabel}`;
 }
 
 export function updateBranchIndicator() {
@@ -357,6 +465,14 @@ export function renderPendingAttachments() {
     bar.appendChild(box);
   });
 
+  if (state.pendingImages.length > 0 && activeModelSupportsVision() === false) {
+    const activeModel = el('model-select')?.value || state.settings?.defaultModel || 'this model';
+    const warn = document.createElement('div');
+    warn.className = 'vision-warning-chip';
+    warn.innerHTML = `<strong>No vision projector (mmproj)</strong><span>"${escapeHtml(activeModel)}" is text-only — switch to a vision model or attach an SVG/text file instead.</span>`;
+    bar.appendChild(warn);
+  }
+
   state.pendingAttachments.forEach((att, i) => {
     const chip = document.createElement('div');
     chip.className = 'doc-attach-chip';
@@ -384,8 +500,17 @@ export function renderPendingAttachments() {
 }
 
 async function handleAttachedFiles(fileList) {
+  const caps = getActiveModelCapabilities();
   for (const file of fileList || []) {
-    if (file.type && file.type.startsWith('image/')) {
+    const isSvg = file.type === 'image/svg+xml' || /\.svg$/i.test(file.name || '');
+    if (file.type && file.type.startsWith('image/') && !isSvg) {
+      if (caps.vision === false) {
+        showCapabilityError(
+          "This model can't read images",
+          `The loaded model "${caps.modelId}" doesn't have image vision (mmproj). Switch to a vision model in Models, or use + File for PDF, DOCX, SVG, and text files.`
+        );
+        continue;
+      }
       const dataUrl = await new Promise((resolve) => {
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result);
@@ -486,6 +611,15 @@ export async function sendPrompt(overrideText) {
   const input = el('prompt-input');
   const text = (overrideText ?? input.value).trim();
   if (!text && state.pendingImages.length === 0 && state.pendingAttachments.length === 0) return;
+
+  const caps = getActiveModelCapabilities();
+  if (state.pendingImages.length > 0 && caps.vision === false) {
+    showCapabilityError(
+      "This model can't read images",
+      `The loaded model "${caps.modelId}" doesn't have image vision (mmproj). Remove the image or switch to a vision model in Models.`
+    );
+    return;
+  }
 
   if (!overrideText) {
     input.value = '';
@@ -852,6 +986,49 @@ export function bindHudEvents() {
 
   el('send-btn').onclick = () => sendPrompt();
   el('stop-btn').onclick = () => state.abortController?.abort();
+
+  el('capability-notice-close')?.addEventListener('click', hideCapabilityError);
+
+  el('attach-image-btn')?.addEventListener('click', () => {
+    const caps = getActiveModelCapabilities();
+    if (caps.vision === false) {
+      showCapabilityError(
+        "This model can't read images",
+        `The loaded model "${caps.modelId}" doesn't have image vision (mmproj). Switch to a vision model in Models, or use + File for PDF, DOCX, SVG, and text files.`
+      );
+      return;
+    }
+    el('raster-image-input')?.click();
+  });
+
+  el('raster-image-input')?.addEventListener('change', async (e) => {
+    await handleAttachedFiles(e.target.files);
+    e.target.value = '';
+  });
+
+  el('workspace-tools-row')?.addEventListener('click', (e) => {
+    const caps = getActiveModelCapabilities();
+    if (caps.tools === false) {
+      e.preventDefault();
+      e.stopPropagation();
+      showCapabilityError(
+        "This model can't use tools",
+        `The loaded model "${caps.modelId}" doesn't support tool calling, so Code & Workspace Tools aren't available.`
+      );
+    }
+  });
+
+  el('thinking-level-row')?.addEventListener('click', (e) => {
+    const caps = getActiveModelCapabilities();
+    if (caps.thinking === false) {
+      e.preventDefault();
+      e.stopPropagation();
+      showCapabilityError(
+        "This model doesn't support thinking",
+        `The loaded model "${caps.modelId}" doesn't have thinking / reasoning mode enabled.`
+      );
+    }
+  });
 
   el('image-input').onchange = async (e) => {
     await handleAttachedFiles(e.target.files);

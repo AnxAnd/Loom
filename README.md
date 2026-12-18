@@ -14,21 +14,23 @@
 
 ## Why Loom?
 
-Linear chat threads bury reasoning, force endless scrolling when exploring alternatives, and lock everyday workflows behind cloud accounts or heavy desktop wrappers. **Loom** models every conversation as an interactive spatial DAG on top of [`llama.cpp`](https://github.com/ggml-org/llama.cpp), stored as plain JSON files on your machine with zero frontend build tools.
+Linear chat threads bury your thinking. The moment you want to explore a different angle, you're stuck scrolling back and forth, and most tools lock your workflow behind cloud accounts or bloated desktop wrappers.
 
-* **Private by default**: Prompts, workspace files, and local models stay on your hardware. No accounts, no telemetry, no cloud lock-in.
-* **Branch without context bleed**: Fork any Prompt or Reasoning node into parallel paths — context resolves strictly along the active ancestor chain (`activeNodeId` → root), while **Prune** removes dead ends cleanly.
-* **Live sandboxed outputs**: Render interactive HTML apps, SVGs, offline Mermaid diagrams, Markdown, and syntax-highlighted code directly as resizable canvas cards.
-* **Full workspace & model control**: Grant models scoped file and shell tools, attach PDFs/DOCX/images, connect MCP servers, and manage local GGUF models from one HUD.
+Loom lays out every conversation as an interactive spatial graph (DAG) running directly on [`llama.cpp`](https://github.com/ggml-org/llama.cpp). Everything is saved as plain JSON files on your own machine, with no frontend build tools needed.
+
+* **Private by default:** Your prompts, workspace files, and local models stay on your own hardware. There are no accounts, no telemetry, and no cloud lock-in.
+* **Branch without context bleed:** Fork any Prompt or Reasoning node into separate paths. Context only pulls from the active path back to the root (`activeNodeId → root`), and Prune clears out dead ends cleanly.
+* **Live sandboxed outputs:** View interactive HTML apps, SVGs, offline Mermaid diagrams, Markdown, and syntax-highlighted code directly as resizable cards on the canvas.
+* **Full workspace and model control:** Give models scoped file and shell access, attach PDFs, DOCX files, or images, connect MCP servers, and manage your local GGUF models from one HUD.
 
 ---
 
 ## What's Inside
 
-* **Canvas** — Hardware-accelerated pan/zoom DAG with orthogonal SVG wires, active-path highlighting, live minimap, four auto-organise layout modes (`Tidy Tree`, `Vertical Thread`, `Outputs Gallery`, `Freeform`), card stacking, and one-click layout undo.
-* **Artifacts** — Self-contained `html`, `svg`, offline `mermaid`, `markdown`, and `code` cards rendered in sandboxed views with `Preview | Code` toggles, drag-to-resize, reload, and fullscreen pop-out.
-* **Workspace & Skills** — Scoped file CRUD and shell execution inside your workspace with **`[ WORKSPACE FILE TREE ]`** sidecar nodes, document/image attachments, project folder memory, MCP servers, and reusable `/` `SKILL.md` workflows.
-* **Models & Studio** — Hardware VRAM/RAM telemetry, Hugging Face GGUF search and multi-shard downloads, `model-configs.ini` preset tuning, and Theme Studio with Omarchy TOML (`colors.toml`) and Apogee/Parallax JSON import/export.
+* **Canvas:** A smooth, hardware-accelerated pan and zoom DAG with clean orthogonal SVG wires, active-path highlighting, and a live minimap. Includes four auto-organise layouts (Tidy Tree, Vertical Thread, Outputs Gallery, and Freeform), card stacking, and one-click layout undo.
+* **Artefacts:** Self-contained HTML, SVG, offline Mermaid, Markdown, and code cards running in sandboxed views. Switch between Preview and Code, drag to resize, reload on the spot, or pop them out fullscreen.
+* **Workspace and Skills:** Scoped file management (CRUD) and shell execution inside your workspace, alongside `[ WORKSPACE FILE TREE ]` sidecar nodes. Supports document and image attachments, project folder memory, MCP servers, and reusable `/ SKILL.md` workflows.
+* **Models and Studio:** Live VRAM and RAM telemetry, Hugging Face GGUF search with multi-shard downloads, and preset tuning via `model-configs.ini`. Also includes Theme Studio with Omarchy TOML (`colors.toml`) and Apogee/Parallax JSON import and export.
 
 ---
 
