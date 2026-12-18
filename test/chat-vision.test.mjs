@@ -36,7 +36,7 @@ describe('Vision error handling & SVG text attachment extraction', () => {
       { role: 'user', content: 'try again without image', images: [] },
     ]);
 
-    const stripped = stripVisionPartsFromConversation(conv, 'swift-1.5-qwen3.8-27b-48k');
+    const stripped = stripVisionPartsFromConversation(conv, 'local-test-model');
     assert.equal(stripped, 1);
     assert.equal(typeof conv[1].content, 'string');
     assert.match(conv[1].content, /turn this into svg/);
@@ -88,7 +88,7 @@ describe('Vision error handling & SVG text attachment extraction', () => {
         enableThinking: false,
         reasoningEffort: 'off',
       },
-      model: 'swift-1.5-qwen3.8-27b-48k',
+      model: 'local-test-model',
       chatId: 'chat_test_vision',
       folderId: null,
       messages: [
@@ -120,7 +120,7 @@ describe('Vision error handling & SVG text attachment extraction', () => {
             enableThinking: false,
             reasoningEffort: 'off',
           },
-          model: 'swift-1.5-qwen3.8-27b-48k',
+          model: 'local-test-model',
           chatId: 'chat_test_vision_current',
           folderId: null,
           messages: [

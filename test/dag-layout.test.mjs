@@ -1,9 +1,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
-import { pathToFileURL } from 'node:url';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const SHARED_DAG_URL = pathToFileURL('/home/james/Projects/Loom/lib/dag.mjs').href;
+const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const SHARED_DAG_URL = pathToFileURL(path.join(ROOT_DIR, 'lib', 'dag.mjs')).href;
 
 registerHooks({
   resolve(specifier, context, nextResolve) {

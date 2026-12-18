@@ -1,11 +1,12 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-const MARKED_ESM_URL = pathToFileURL('/home/james/Projects/Loom/node_modules/marked/lib/marked.esm.js').href;
+const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const MARKED_ESM_URL = pathToFileURL(path.join(ROOT_DIR, 'node_modules', 'marked', 'lib', 'marked.esm.js')).href;
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -234,7 +235,7 @@ describe('lib/config.mjs & public/js/theme-studio.js', () => {
   });
 
   it('every el("...") DOM ID referenced in public/js/*.js exists in public/index.html', async () => {
-    const publicDir = '/home/james/Projects/Loom/public';
+    const publicDir = path.join(ROOT_DIR, 'public');
     const indexHtml = await fs.readFile(path.join(publicDir, 'index.html'), 'utf8');
     const htmlIds = new Set(
       Array.from(indexHtml.matchAll(/\bid\s*=\s*["']([^"']+)["']/g), (m) => m[1])
